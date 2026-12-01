@@ -7,6 +7,9 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		24A0D13C59069F975233C328 /* HwpRecords.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2BC16CB72D80484BD570EBC1 /* HwpRecords.swift */; };
+		275266E45E7A67E8280F4AF9 /* AIGuard.swift in Sources */ = {isa = PBXBuildFile; fileRef = BA8C6783725543E53C66D706 /* AIGuard.swift */; };
+		3DC55DCA21E1A8D678535D51 /* HwpContainer.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3D4BBEF79FABC10C02666B80 /* HwpContainer.swift */; };
 		4394287CF04B50A8193E33E3 /* OfficeScheme.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3ED9724A3BEA325D3825A204 /* OfficeScheme.swift */; };
 		607F961571AA62E67B4FBF32 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = B1D2509B164D0C73CE768393 /* Assets.xcassets */; };
 		67C6795E400BD7C0E67F5EE3 /* iosHWPApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB92766659F7D7F5DC34CCBC /* iosHWPApp.swift */; };
@@ -18,36 +21,48 @@
 		998DC86A4A248CAB9D9B969A /* Library.swift in Sources */ = {isa = PBXBuildFile; fileRef = 03ED695D52B8018D09FC9A65 /* Library.swift */; };
 		9F392BEAF0407F7E601C8283 /* SettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = E0211926AD3EF72CFE540D45 /* SettingsView.swift */; };
 		B2906B99BFA841041BB5843B /* AIStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 42399AF1976AE70CA1C3AC9E /* AIStore.swift */; };
+		BF496FEBADBDBF7DD5A7F6DF /* HwpFixes.swift in Sources */ = {isa = PBXBuildFile; fileRef = 565F8A7BEC06DF7FABDCEBA1 /* HwpFixes.swift */; };
 		D1266B2803235F97350F3BD6 /* Storage.swift in Sources */ = {isa = PBXBuildFile; fileRef = D04B70943AEDA054EE2EC2B9 /* Storage.swift */; };
+		D47DA13A6266F5DB48CC459F /* CompoundWriter.swift in Sources */ = {isa = PBXBuildFile; fileRef = FC0AC82098CB3C0480302A5A /* CompoundWriter.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
 		03ED695D52B8018D09FC9A65 /* Library.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Library.swift; sourceTree = "<group>"; };
 		2739B4D7C26A041016E1430C /* HwpWebController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HwpWebController.swift; sourceTree = "<group>"; };
+		2BC16CB72D80484BD570EBC1 /* HwpRecords.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HwpRecords.swift; sourceTree = "<group>"; };
 		3A0B2A703073F97CC7A5A785 /* Dictation.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Dictation.swift; sourceTree = "<group>"; };
+		3D4BBEF79FABC10C02666B80 /* HwpContainer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HwpContainer.swift; sourceTree = "<group>"; };
 		3ED9724A3BEA325D3825A204 /* OfficeScheme.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OfficeScheme.swift; sourceTree = "<group>"; };
 		42399AF1976AE70CA1C3AC9E /* AIStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AIStore.swift; sourceTree = "<group>"; };
+		565F8A7BEC06DF7FABDCEBA1 /* HwpFixes.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HwpFixes.swift; sourceTree = "<group>"; };
 		60E802186F3A3EE6E05F7316 /* ExternalFiles.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ExternalFiles.swift; sourceTree = "<group>"; };
 		8F972279CECFEB6EA28F24E7 /* iosHWP.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = iosHWP.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		A2116D94304B10563B3EC3BD /* Backup.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Backup.swift; sourceTree = "<group>"; };
 		B117A2E02645B0631AC9B507 /* office */ = {isa = PBXFileReference; lastKnownFileType = folder; path = office; sourceTree = SOURCE_ROOT; };
 		B1D2509B164D0C73CE768393 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
+		BA8C6783725543E53C66D706 /* AIGuard.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AIGuard.swift; sourceTree = "<group>"; };
 		BB92766659F7D7F5DC34CCBC /* iosHWPApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = iosHWPApp.swift; sourceTree = "<group>"; };
 		CC6D45C6BC87617364D3D7EC /* iosHWP.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = iosHWP.entitlements; sourceTree = "<group>"; };
 		D04B70943AEDA054EE2EC2B9 /* Storage.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Storage.swift; sourceTree = "<group>"; };
 		E0211926AD3EF72CFE540D45 /* SettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsView.swift; sourceTree = "<group>"; };
 		EBC31E42223251D5E879C197 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
+		FC0AC82098CB3C0480302A5A /* CompoundWriter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CompoundWriter.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXGroup section */
 		01D6D692FFDCA56197D07CF2 /* iosHWP */ = {
 			isa = PBXGroup;
 			children = (
+				BA8C6783725543E53C66D706 /* AIGuard.swift */,
 				42399AF1976AE70CA1C3AC9E /* AIStore.swift */,
 				B1D2509B164D0C73CE768393 /* Assets.xcassets */,
 				A2116D94304B10563B3EC3BD /* Backup.swift */,
+				FC0AC82098CB3C0480302A5A /* CompoundWriter.swift */,
 				3A0B2A703073F97CC7A5A785 /* Dictation.swift */,
 				60E802186F3A3EE6E05F7316 /* ExternalFiles.swift */,
+				3D4BBEF79FABC10C02666B80 /* HwpContainer.swift */,
+				565F8A7BEC06DF7FABDCEBA1 /* HwpFixes.swift */,
+				2BC16CB72D80484BD570EBC1 /* HwpRecords.swift */,
 				2739B4D7C26A041016E1430C /* HwpWebController.swift */,
 				EBC31E42223251D5E879C197 /* Info.plist */,
 				CC6D45C6BC87617364D3D7EC /* iosHWP.entitlements */,
@@ -145,10 +160,15 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				275266E45E7A67E8280F4AF9 /* AIGuard.swift in Sources */,
 				B2906B99BFA841041BB5843B /* AIStore.swift in Sources */,
 				94A4E30DAE82CFCECB354E5A /* Backup.swift in Sources */,
+				D47DA13A6266F5DB48CC459F /* CompoundWriter.swift in Sources */,
 				9640E82BD0CE1D0352124ABD /* Dictation.swift in Sources */,
 				8E6A5C87382BCFB83915DC9D /* ExternalFiles.swift in Sources */,
+				3DC55DCA21E1A8D678535D51 /* HwpContainer.swift in Sources */,
+				BF496FEBADBDBF7DD5A7F6DF /* HwpFixes.swift in Sources */,
+				24A0D13C59069F975233C328 /* HwpRecords.swift in Sources */,
 				7180218E812A0E7EF4048305 /* HwpWebController.swift in Sources */,
 				998DC86A4A248CAB9D9B969A /* Library.swift in Sources */,
 				4394287CF04B50A8193E33E3 /* OfficeScheme.swift in Sources */,
