@@ -21,6 +21,7 @@
 		998DC86A4A248CAB9D9B969A /* Library.swift in Sources */ = {isa = PBXBuildFile; fileRef = 03ED695D52B8018D09FC9A65 /* Library.swift */; };
 		9F392BEAF0407F7E601C8283 /* SettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = E0211926AD3EF72CFE540D45 /* SettingsView.swift */; };
 		B2906B99BFA841041BB5843B /* AIStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 42399AF1976AE70CA1C3AC9E /* AIStore.swift */; };
+		BCDDB422D37FF89754E52C77 /* BackupsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A37761F98C6754440CEA9CBA /* BackupsView.swift */; };
 		BF496FEBADBDBF7DD5A7F6DF /* HwpFixes.swift in Sources */ = {isa = PBXBuildFile; fileRef = 565F8A7BEC06DF7FABDCEBA1 /* HwpFixes.swift */; };
 		D1266B2803235F97350F3BD6 /* Storage.swift in Sources */ = {isa = PBXBuildFile; fileRef = D04B70943AEDA054EE2EC2B9 /* Storage.swift */; };
 		D47DA13A6266F5DB48CC459F /* CompoundWriter.swift in Sources */ = {isa = PBXBuildFile; fileRef = FC0AC82098CB3C0480302A5A /* CompoundWriter.swift */; };
@@ -38,6 +39,7 @@
 		60E802186F3A3EE6E05F7316 /* ExternalFiles.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ExternalFiles.swift; sourceTree = "<group>"; };
 		8F972279CECFEB6EA28F24E7 /* iosHWP.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = iosHWP.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		A2116D94304B10563B3EC3BD /* Backup.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Backup.swift; sourceTree = "<group>"; };
+		A37761F98C6754440CEA9CBA /* BackupsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BackupsView.swift; sourceTree = "<group>"; };
 		B117A2E02645B0631AC9B507 /* office */ = {isa = PBXFileReference; lastKnownFileType = folder; path = office; sourceTree = SOURCE_ROOT; };
 		B1D2509B164D0C73CE768393 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		BA8C6783725543E53C66D706 /* AIGuard.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AIGuard.swift; sourceTree = "<group>"; };
@@ -57,6 +59,7 @@
 				42399AF1976AE70CA1C3AC9E /* AIStore.swift */,
 				B1D2509B164D0C73CE768393 /* Assets.xcassets */,
 				A2116D94304B10563B3EC3BD /* Backup.swift */,
+				A37761F98C6754440CEA9CBA /* BackupsView.swift */,
 				FC0AC82098CB3C0480302A5A /* CompoundWriter.swift */,
 				3A0B2A703073F97CC7A5A785 /* Dictation.swift */,
 				60E802186F3A3EE6E05F7316 /* ExternalFiles.swift */,
@@ -163,6 +166,7 @@
 				275266E45E7A67E8280F4AF9 /* AIGuard.swift in Sources */,
 				B2906B99BFA841041BB5843B /* AIStore.swift in Sources */,
 				94A4E30DAE82CFCECB354E5A /* Backup.swift in Sources */,
+				BCDDB422D37FF89754E52C77 /* BackupsView.swift in Sources */,
 				D47DA13A6266F5DB48CC459F /* CompoundWriter.swift in Sources */,
 				9640E82BD0CE1D0352124ABD /* Dictation.swift in Sources */,
 				8E6A5C87382BCFB83915DC9D /* ExternalFiles.swift in Sources */,
