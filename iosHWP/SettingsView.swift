@@ -47,6 +47,10 @@ struct SettingsView: View {
                 } header: { Text("백업") } footer: { Text("문서를 처음 저장하기 전에 원본이 자동으로 보관됩니다(최근 20개). 열려 있는 문서를 복원했다면 닫았다가 다시 여세요.") }
 
                 Section {
+                    NavigationLink("진단 기록 보기") { DiagView() }
+                } header: { Text("진단") } footer: { Text("편집기의 오류와 복사·붙이기·Pencil 동작이 기록됩니다. 동작이 이상할 때 내보내기로 보내 주세요.") }
+
+                Section {
                     let info = Bundle.main.infoDictionary
                     LabeledContent("버전", value: "\(info?["CFBundleShortVersionString"] as? String ?? "1.0") (빌드 \(info?["CFBundleVersion"] as? String ?? "1"))")
                 } header: { Text("앱 정보") }

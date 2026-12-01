@@ -68,6 +68,8 @@ project.yml                  XcodeGen (iOS 16+, iPad 전용, 번들 id com.mrnoh
 
 **Apple Pencil = 마우스.** 편집기는 입력을 마우스 이벤트(`mousedown/move/up`)로 받는데 iOS는 탭에만 마우스 이벤트를 만들고 드래그에는 만들지 않으며 Pencil은 스크롤시킨다(그래서 문서 안 드래그 선택, 그림·표 크기 핸들 조절이 안 됐다). `HwpWebController.pencilScript`(모든 프레임, 문서 시작 시 주입): 문서 영역(`#scroll-container`, 핸들이 그려지는 곳)이나 `canvas`(눈금자)에서 시작한 **Pencil 터치**(`touchType==='stylus'`)를 `mousedown/mousemove/mouseup/click`(+`dblclick`, 연속 탭은 `detail` 증가)으로 바꾸고 스크롤은 막는다. Pencil의 포인터 이벤트는 `pointerType`을 `mouse`로 읽히게 한다(눈금자 핀은 mouse일 때만 시작). 손가락은 건드리지 않아 스크롤은 손가락이 한다. 리본·AI 패널·입력창 위의 Pencil 터치는 그대로(원래 탭 동작), PDF 펜(`.pdf-page`가 있을 때)도 건드리지 않는다. **호버**: 화면에 닿지 않고 가까이 있는 Pencil(iPadOS 16.1+, 지원 기기·펜만)이 보내는 `pointermove`(버튼 0)를 프레임마다 한 번 `mousemove`(버튼 0)로 보내 편집기의 포인터 처리(핸들 위 커서, 아래 개체 판정)가 따라가게 한다. 이 이벤트들이 WebKit에서 실제로 오는지는 기기와 펜에 달려 있어 미확인(안 오면 호버 효과만 없다). 미확인: 실제 기기에서의 핸들 드래그.
 
+**손가락 선택과 진단 기록.** 번들의 편집기에는 **터치 선택이 없다**(문서 선택은 `mousedown→mousemove→mouseup`, `dblclick`뿐이고, 복사 명령 `edit:copy`는 선택이 있을 때만 활성). 그래서 손가락을 0.55초 길게 누르면 `clipboardScript`가 그 자리의 낱말을 마우스 더블클릭 이벤트 순서로 선택하고(`selectWordAt`) 앱 메뉴(복사/잘라내기/붙이기/모두 선택)를 띄운다. 손잡이로 범위 늘리기는 없다(Pencil 드래그나 모두 선택 사용). **설정 › 진단 기록 보기**(`DiagLog.swift`): 편집기의 `error`·`console.error/warn`·`unhandledrejection`과 앱의 복사·붙이기·Pencil 눌림·길게 누름 기록(최근 400줄, 내보내기 가능). 기기에서 동작이 이상할 때 먼저 볼 곳.
+
 ## 3. 알려진 위험 (실기기에서 먼저 볼 것, 위험한 순서)
 
 1. **사용자 지정 스킴의 POST 본문.** `WKURLSchemeTask.request.httpBody`는 `fetch`의 본문이 비어 올 수 있어 `httpBodyStream`도 읽도록 했지만(`OfficeScheme.body(of:)`) 실기기에서 검증 못 했습니다. 큰 문서를 저장해 파일이 온전한지 먼저 확인할 것. 도착하지 않으면 청크/쿼리 방식(`writeFileRaw` 대신)으로 바꿔야 합니다. (AllEditor의 Tauri/wry는 되는 것으로 확인됨 — 같은 WebKit 경로)

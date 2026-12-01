@@ -130,6 +130,7 @@ final class HwpWebController: UIViewController, WKUIDelegate, WKNavigationDelega
         var now=Date.now(), near=Math.abs(t.clientX-last.x)<12&&Math.abs(t.clientY-last.y)<12&&now-last.t<400;
         var n=near?last.n+1:1;
         cur={id:t.identifier,x:t.clientX,y:t.clientY,moved:false,n:n,el:at(t.clientX,t.clientY)};
+        try{ window.webkit.messageHandlers.iosHWP.postMessage({action:'log',text:'Pencil 눌림: '+((cur.el.tagName||'?').toLowerCase()+(cur.el.id?'#'+cur.el.id:''))+' '+Math.round(t.clientX)+','+Math.round(t.clientY)+' 횟수 '+n}) }catch(_){}
         fire('mousedown',cur.el,t,1,n);
       },{capture:true,passive:false});
       document.addEventListener('touchmove',function(e){
@@ -158,6 +159,19 @@ final class HwpWebController: UIViewController, WKUIDelegate, WKNavigationDelega
     (function(){
       var post=function(a){try{window.webkit.messageHandlers.iosHWP.postMessage(a)}catch(e){}};
       var ask=function(a){try{return window.webkit.messageHandlers.iosHWPAsync.postMessage(a)}catch(e){return Promise.reject(e)}};
+      var log=function(m){post({action:'log',text:String(m)})};
+      function tag(el){ return el?((el.tagName||'?').toLowerCase()+(el.id?'#'+el.id:'')+(el.className&&typeof el.className==='string'?'.'+el.className.split(' ')[0]:'')):'-'; }
+
+      // the editor's errors and warnings go to 설정 › 진단 (what an iPad shows no console for)
+      window.addEventListener('error',function(e){ log('오류: '+e.message+' ('+String(e.filename||'').split('/').pop()+':'+e.lineno+')') });
+      window.addEventListener('unhandledrejection',function(e){ log('거부된 약속: '+((e.reason&&e.reason.message)||e.reason)) });
+      ['error','warn'].forEach(function(k){
+        var o=console[k]; if(typeof o!=='function') return;
+        console[k]=function(){
+          try{ log('console.'+k+': '+Array.prototype.slice.call(arguments).map(function(a){ return typeof a==='string'?a:((a&&a.message)||JSON.stringify(a)) }).join(' ').slice(0,300)) }catch(e){}
+          return o.apply(console,arguments);
+        };
+      });
 
       // 1. navigator.clipboard does not exist on a custom-scheme page: it is given one on the system pasteboard
       var shim={
@@ -197,31 +211,43 @@ final class HwpWebController: UIViewController, WKUIDelegate, WKNavigationDelega
         if(name==='paste'){
           ask({action:'paste'}).then(function(r){
             var text=(r&&r.text)||'', html=(r&&r.html)||'', st={};
-            if(!text&&!html) return;
+            if(!text&&!html){ log('붙이기: 클립보드가 비어 있음'); return; }
             if(text) st['text/plain']=text; if(html) st['text/html']=html;
             var handled=fire('paste',fakeData(st),target);
+            log('붙이기: 글 '+text.length+'자, 대상 '+tag(target)+', 편집기가 처리함='+handled);
             if(!handled&&('value' in target)&&!target.readOnly&&!target.disabled&&ex) ex('insertText',false,text);
-          });
+          },function(err){ log('붙이기 실패: '+err) });
           return true;
         }
         if(name==='copy'||name==='cut'){
           var dt=fakeData(), handled=fire(name,dt,target), st=dt._store();
+          log(name+': 대상 '+tag(target)+', 편집기가 처리함='+handled+', 글 '+((st['text/plain']||'').length)+'자');
           if(handled&&(st['text/plain']||st['text/html'])){ post({action:'copy',text:st['text/plain']||'',html:st['text/html']||''}); return true; }
           return ex?ex(cmd,ui,val):false;
         }
         return ex?ex(cmd,ui,val):false;
       };
 
-      // 3. a long press on the page (a canvas): the system's copy/paste callout does not come there; the app shows its menu
+      // 3. a long press on the page: the editor has no touch selection, so the word under the finger is selected (the mouse's
+      //    double click) and the app shows its copy / paste menu there (the system's callout does not come on a page it draws itself)
       var lp=null, sx=0, sy=0;
+      function mouse(type,el,x,y,buttons,detail){
+        el.dispatchEvent(new MouseEvent(type,{bubbles:true,cancelable:true,composed:true,view:window,clientX:x,clientY:y,screenX:x,screenY:y,button:0,buttons:buttons,detail:detail}));
+      }
+      function selectWordAt(x,y){
+        var el=document.elementFromPoint(x,y); if(!el) return;
+        mouse('mousedown',el,x,y,1,1); mouse('mouseup',el,x,y,0,1); mouse('click',el,x,y,0,1);
+        mouse('mousedown',el,x,y,1,2); mouse('mouseup',el,x,y,0,2); mouse('click',el,x,y,0,2); mouse('dblclick',el,x,y,0,2);
+        log('길게 누름: 낱말 선택 '+tag(el)+' '+Math.round(x)+','+Math.round(y));
+      }
       function abs(x,y){ var w=window; try{ while(w!==w.top&&w.frameElement){ var r=w.frameElement.getBoundingClientRect(); x+=r.left; y+=r.top; w=w.parent } }catch(e){} return [x,y]; }
       document.addEventListener('touchstart',function(e){
         clearTimeout(lp);
         if(e.touches.length!==1) return;
         var t=e.touches[0], el=e.target;
-        if(t.touchType==='stylus'||!(el&&el.closest&&el.closest('canvas'))) return;   // the pen draws; text fields keep the system menu
+        if(t.touchType==='stylus'||!(el&&el.closest&&el.closest('canvas, #scroll-container'))) return;   // the pen draws (it is a mouse); text fields keep the system menu
         sx=t.clientX; sy=t.clientY;
-        lp=setTimeout(function(){ var p=abs(sx,sy); post({action:'editmenu',x:p[0],y:p[1]}) },550);
+        lp=setTimeout(function(){ selectWordAt(sx,sy); var p=abs(sx,sy); post({action:'editmenu',x:p[0],y:p[1]}) },550);
       },{passive:true,capture:true});
       ['touchmove','touchend','touchcancel'].forEach(function(n){
         document.addEventListener(n,function(e){
@@ -234,6 +260,7 @@ final class HwpWebController: UIViewController, WKUIDelegate, WKNavigationDelega
 
     func userContentController(_ c: WKUserContentController, didReceive message: WKScriptMessage) {
         guard let m = message.body as? [String: Any] else { return }
+        if (m["action"] as? String) == "log" { if let t = m["text"] as? String { DiagLog.shared.add(t) }; return }
         if (m["action"] as? String) == "generate" { onGenerate?(); return }
         if (m["action"] as? String) == "copy" {
             var item: [String: Any] = [:]
