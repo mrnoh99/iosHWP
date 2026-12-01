@@ -68,6 +68,31 @@ final class Library: ObservableObject {
         return "/Documents/" + rel
     }
 
+    /// a copy of a document as a new document next to the others ("이름 사본.hwpx"); nil when it cannot be made.
+    /// The original is only read.
+    func duplicate(path: String) -> String? {
+        let rel = String(path.dropFirst("/Documents/".count))
+        guard let src = rel.hasPrefix(ExternalFiles.prefix) ? ExternalFiles.shared.resolve(rel) : Paths.join(Paths.documents, rel) else { return nil }
+        let ext = src.pathExtension.lowercased()
+        guard let folder = Paths.kindFolder(ext) else { return nil }
+        var out: Data?
+        var readErr: NSError?
+        NSFileCoordinator().coordinate(readingItemAt: src, options: [], error: &readErr) { u in out = try? Data(contentsOf: u) }
+        guard let data = out, !data.isEmpty, readErr == nil else { return nil }
+        let fm = FileManager.default
+        let dir = Paths.documents.appendingPathComponent(folder, isDirectory: true)
+        try? fm.createDirectory(at: dir, withIntermediateDirectories: true)
+        let stem = src.deletingPathExtension().lastPathComponent + " 사본"
+        var dest = dir.appendingPathComponent("\(stem).\(ext)"), n = 2
+        while fm.fileExists(atPath: dest.path) { dest = dir.appendingPathComponent("\(stem) \(n).\(ext)"); n += 1 }
+        var ok = false
+        var writeErr: NSError?
+        NSFileCoordinator().coordinate(writingItemAt: dest, options: .forReplacing, error: &writeErr) { u in ok = (try? data.write(to: u, options: .atomic)) != nil }
+        guard ok, writeErr == nil else { return nil }
+        reload()
+        return "/Documents/\(folder)/\(dest.lastPathComponent)"
+    }
+
     func delete(_ item: DocItem) {
         if let id = item.extID { ExternalFiles.shared.remove(id: id); reload(); return }   // only off the list; the file stays
         if let u = Paths.join(Paths.documents, item.rel) { try? FileManager.default.removeItem(at: u) }

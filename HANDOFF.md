@@ -60,6 +60,8 @@ project.yml                  XcodeGen (iOS 16+, iPad 전용, 번들 id com.mrnoh
 
 **AI 인터넷 도구 (웹 검색·주소 읽기).** 번들의 PC 앱 처리기(`ai:web-search`, `ai:read-url`, `ai:image-search`)는 들어 있으나 AllEditor shim이 `ai:internet-tools`에 고정 `false`로 답하고 `ai:confirm-addresses` 처리기가 없어 늘 막혀 있었다. `InternetTools.swift`: ① `BundlePatch` — `hwp/runtime.js`를 내줄 때 그 한 구문만 설정값(`AIStore.internetTools`, 설정의 "AI의 인터넷 도구 사용", 기본 꺼짐)과 네이티브 확인창으로 바꾼다(구문이 없으면 패치하지 않음, `office/` 파일은 그대로). ② `NetGuard` + `AEHttp/fetch` — 페이지가 다른 사이트를 CORS로 못 부르므로 AI 서비스가 아닌 https 사이트 요청은 앱이 대신 가져온다(공개 주소만, 리다이렉트도 검사, 응답 8 MB 상한, 스트리밍 없음). 검색은 번들 기본(키 없으면 DuckDuckGo). **시스템 입력 막대**(한/영·^ v·마이크)는 `WebViewInput.swift`로 숨긴다(WKContentView의 inputAccessoryView를 nil로 하는 하위 클래스 + inputAssistantItem 비우기) — 실기기 미확인, 한/영·마이크 알약은 iPadOS 시스템 UI라 안 사라질 수 있다(설정 › 일반 › 키보드).
 
+**다른 문서로 만들기 (AI 패널의 칩).** 데스크톱 앱의 "Create another document" 창에 해당(그 창은 번들에 없음). iosHWP 방식: 칩 → `BundlePatch`가 넣은 처리기 `generate-editor:open-for-current-tab`이 `{action:"generate"}`를 Swift로 보냄 → `GenerateSheet`(지시 입력) → `Library.duplicate`가 현재 문서의 사본(`이름 사본.hwpx` 등)을 만들어 새 탭으로 열고, `HwpWebController`가 페이지 로드 뒤 AI 패널 입력창(`.ai-input-box textarea`)에 지시를 넣고 보내기 버튼(`.ai-send-btn`)을 누른다. 원본은 읽기만 한다. 저장하지 않은 새 문서, AI 꺼짐, 키 없음이면 안내만 한다. 입력·전송 타이밍(문서·AI 설정 로드 뒤)은 휴리스틱이라 실기기 확인 필요.
+
 ## 3. 알려진 위험 (실기기에서 먼저 볼 것, 위험한 순서)
 
 1. **사용자 지정 스킴의 POST 본문.** `WKURLSchemeTask.request.httpBody`는 `fetch`의 본문이 비어 올 수 있어 `httpBodyStream`도 읽도록 했지만(`OfficeScheme.body(of:)`) 실기기에서 검증 못 했습니다. 큰 문서를 저장해 파일이 온전한지 먼저 확인할 것. 도착하지 않으면 청크/쿼리 방식(`writeFileRaw` 대신)으로 바꿔야 합니다. (AllEditor의 Tauri/wry는 되는 것으로 확인됨 — 같은 WebKit 경로)

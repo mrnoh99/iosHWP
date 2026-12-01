@@ -13,11 +13,17 @@ final class HwpWebController: UIViewController, WKUIDelegate, WKNavigationDelega
     private let mic = UIButton(type: .system)
     private let live = UILabel()
     private var listening = false
+    private var promptSent = false
     var onClose: (() -> Void)?
+    /// the chip "다른 문서로 만들기" was pressed in this editor
+    var onGenerate: (() -> Void)?
+    /// what the AI is asked to do with this document as soon as the page is ready (nil: nothing)
+    private let autoPrompt: String?
 
     /// `open`: the document's path as the editor names it ("/Documents/HWPX/문서.hwpx", or "/Documents/_ext/<id>/문서.hwp"
     /// for a file at its original place), nil for a new one. A .hwp is saved as .hwp, a .hwpx as .hwpx.
-    init(open: String?) {
+    init(open: String?, prompt: String? = nil) {
+        self.autoPrompt = prompt
         var c = URLComponents(string: "office://localhost/hwp/index.html")!
         var items: [URLQueryItem] = []
         if let open { items.append(URLQueryItem(name: "open", value: open)) }
@@ -39,8 +45,7 @@ final class HwpWebController: UIViewController, WKUIDelegate, WKNavigationDelega
         // the editor's own round ⌂ button (bottom left, over the AI panel's input): the home tab replaces it
         ucc.addUserScript(WKUserScript(source: "(function(){var s=document.createElement('style');s.textContent='#ae-home{display:none!important}';(document.head||document.documentElement).appendChild(s)})()", injectionTime: .atDocumentStart, forMainFrameOnly: true))
         // 복사: navigator.clipboard does not exist on a custom-scheme page, so the editor's copy buttons (AI replies, the
-        // editor's clipboard) did nothing: it is given one that sets the system pasteboard. The chip "다른 문서로 만들기"
-        // opens the desktop shell's other-document generator, which this app does not have (HWP only): hidden.
+        // editor's clipboard) did nothing: it is given one that sets the system pasteboard.
         ucc.addUserScript(WKUserScript(source: HwpWebController.clipboardScript, injectionTime: .atDocumentStart, forMainFrameOnly: false))
         // AI off by default, and a question before document content is sent to an AI service (AIGuard.swift)
         ucc.addUserScript(WKUserScript(source: AIGuard.source(enabled: AIStore.enabled, internet: AIStore.internetTools), injectionTime: .atDocumentStart, forMainFrameOnly: false))
@@ -85,14 +90,12 @@ final class HwpWebController: UIViewController, WKUIDelegate, WKNavigationDelega
         };
         try{Object.defineProperty(navigator,'clipboard',{value:shim,configurable:true})}catch(e){}
       }
-      var s=document.createElement('style');
-      s.textContent='.ai-next-step-chip[data-step-id="generate-other-doc"]{display:none!important}';
-      (document.head||document.documentElement).appendChild(s);
     })();
     """
 
     func userContentController(_ c: WKUserContentController, didReceive message: WKScriptMessage) {
         guard let m = message.body as? [String: Any] else { return }
+        if (m["action"] as? String) == "generate" { onGenerate?(); return }
         if (m["action"] as? String) == "copy" {
             if let t = m["text"] as? String { UIPasteboard.general.string = t }
             return
@@ -191,6 +194,34 @@ final class HwpWebController: UIViewController, WKUIDelegate, WKNavigationDelega
 
     // MARK: the editor's own home button goes back to the list
 
+    /// "다른 문서로 만들기": the instruction is put into the AI panel and sent, once the page has its composer
+    func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+        guard let prompt = autoPrompt, !promptSent else { return }
+        promptSent = true
+        let arg = (try? JSONSerialization.data(withJSONObject: [prompt])).flatMap { String(data: $0, encoding: .utf8) } ?? "[\"\"]"
+        let js = """
+        (function(prompt){
+          var tries=0, sent=false;
+          function box(){ return document.querySelector('.ai-input-box textarea'); }
+          function go(){
+            var ta=box();
+            if(!ta){ if(++tries<120) setTimeout(go,500); return; }
+            if(tries<4){ tries=4; setTimeout(go,1500); return; }   // the document and the AI settings are still loading
+            var set=Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype,'value').set;
+            set.call(ta,prompt); ta.dispatchEvent(new Event('input',{bubbles:true}));
+            var n=0;
+            (function click(){
+              var b=document.querySelector('.ai-send-btn:not(.ai-stop-btn)');
+              if(b&&!b.disabled){ b.click(); sent=true; return; }
+              if(++n<20) setTimeout(click,300);
+            })();
+          }
+          go();
+        })(\(arg)[0]);
+        """
+        webView.evaluateJavaScript(js, completionHandler: nil)
+    }
+
     func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction, decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
         if let u = action.request.url, u.scheme == "office", action.targetFrame?.isMainFrame == true {
             let p = u.path
@@ -285,10 +316,13 @@ final class HwpWebController: UIViewController, WKUIDelegate, WKNavigationDelega
 /// the editor as a SwiftUI view
 struct HwpScreen: UIViewControllerRepresentable {
     let open: String?
+    var prompt: String? = nil
+    var onGenerate: (() -> Void)? = nil
     let onClose: () -> Void
     func makeUIViewController(context: Context) -> HwpWebController {
-        let c = HwpWebController(open: open)
+        let c = HwpWebController(open: open, prompt: prompt)
         c.onClose = onClose
+        c.onGenerate = onGenerate
         return c
     }
     func updateUIViewController(_ vc: HwpWebController, context: Context) {}

@@ -11,7 +11,7 @@ enum BundlePatch {
     private static let lock = NSLock()
     private static var cache: Data?
     static let anchor = #"t("ai:internet-tools",()=>!1)"#
-    static let replacement = #"t("ai:internet-tools",()=>globalThis.__iosInternetTools===!0),t("ai:confirm-addresses",async(e,a)=>typeof globalThis.__iosConfirmAddresses=="function"?globalThis.__iosConfirmAddresses(a&&a.tool,a&&a.addresses):!1)"#
+    static let replacement = #"t("ai:internet-tools",()=>globalThis.__iosInternetTools===!0),t("ai:confirm-addresses",async(e,a)=>typeof globalThis.__iosConfirmAddresses=="function"?globalThis.__iosConfirmAddresses(a&&a.tool,a&&a.addresses):!1),t("generate-editor:open-for-current-tab",async()=>{try{window.webkit.messageHandlers.iosHWP.postMessage({action:"generate"});return{ok:!0}}catch(e){return{ok:!1,reason:"unavailable"}}})"#
 
     static func apply(_ data: Data) -> Data {
         lock.lock(); defer { lock.unlock() }
