@@ -38,6 +38,10 @@ final class HwpWebController: UIViewController, WKUIDelegate, WKNavigationDelega
         ucc.addUserScript(WKUserScript(source: "window.addEventListener('message',function(e){var d=e.data;if(d&&d.type==='ae-open-settings'){window.webkit.messageHandlers.iosHWP.postMessage({action:'settings'})}})", injectionTime: .atDocumentStart, forMainFrameOnly: true))
         // the editor's own round ⌂ button (bottom left, over the AI panel's input): the home tab replaces it
         ucc.addUserScript(WKUserScript(source: "(function(){var s=document.createElement('style');s.textContent='#ae-home{display:none!important}';(document.head||document.documentElement).appendChild(s)})()", injectionTime: .atDocumentStart, forMainFrameOnly: true))
+        // 복사: navigator.clipboard does not exist on a custom-scheme page, so the editor's copy buttons (AI replies, the
+        // editor's clipboard) did nothing: it is given one that sets the system pasteboard. The chip "다른 문서로 만들기"
+        // opens the desktop shell's other-document generator, which this app does not have (HWP only): hidden.
+        ucc.addUserScript(WKUserScript(source: HwpWebController.clipboardScript, injectionTime: .atDocumentStart, forMainFrameOnly: false))
         // AI off by default, and a question before document content is sent to an AI service (AIGuard.swift)
         ucc.addUserScript(WKUserScript(source: AIGuard.source(enabled: AIStore.enabled, internet: AIStore.internetTools), injectionTime: .atDocumentStart, forMainFrameOnly: false))
         cfg.userContentController = ucc
@@ -70,8 +74,30 @@ final class HwpWebController: UIViewController, WKUIDelegate, WKNavigationDelega
         // the app going to the background: the editor saves what is open (its own pagehide / visibility handlers)
     }
 
+    static let clipboardScript = """
+    (function(){
+      var post=function(a){try{window.webkit.messageHandlers.iosHWP.postMessage(a)}catch(e){}};
+      var c=navigator.clipboard;
+      if(!c||typeof c.writeText!=='function'||!window.isSecureContext){
+        var shim={
+          writeText:function(t){post({action:'copy',text:String(t)});return Promise.resolve()},
+          readText:function(){return Promise.reject(new DOMException('not available','NotAllowedError'))}
+        };
+        try{Object.defineProperty(navigator,'clipboard',{value:shim,configurable:true})}catch(e){}
+      }
+      var s=document.createElement('style');
+      s.textContent='.ai-next-step-chip[data-step-id="generate-other-doc"]{display:none!important}';
+      (document.head||document.documentElement).appendChild(s);
+    })();
+    """
+
     func userContentController(_ c: WKUserContentController, didReceive message: WKScriptMessage) {
-        guard let m = message.body as? [String: Any], (m["action"] as? String) == "settings" else { return }
+        guard let m = message.body as? [String: Any] else { return }
+        if (m["action"] as? String) == "copy" {
+            if let t = m["text"] as? String { UIPasteboard.general.string = t }
+            return
+        }
+        guard (m["action"] as? String) == "settings" else { return }
         let host = UIHostingController(rootView: SettingsView { [weak self] in self?.dismiss(animated: true) })
         top().present(host, animated: true)
     }
