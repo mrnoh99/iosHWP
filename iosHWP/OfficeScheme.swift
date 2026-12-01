@@ -9,7 +9,8 @@ import WebKit
 // Documents live in the app's Documents folder (visible in the Files app).
 
 enum Paths {
-    static var documents: URL { FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0] }
+    /// where the documents are now (Storage.swift: iCloud Drive, this device, or a picked folder)
+    static var documents: URL { Storage.documents }
     static var support: URL {
         let u = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent("iosHWP", isDirectory: true)
         try? FileManager.default.createDirectory(at: u, withIntermediateDirectories: true)
@@ -36,10 +37,12 @@ enum Paths {
 
 /// what the web page asks of the app that only the app can do
 protocol OfficeHostDelegate: AnyObject {
+    func hostPickFolder(completion: @escaping (URL?) -> Void)
     func hostShare(name: String, data: Data, completion: @escaping (Error?) -> Void)
     func hostPickDocument(completion: @escaping (URL?) -> Void)
     func hostPrintPdf(_ data: Data, jobName: String, completion: @escaping (Bool, Error?) -> Void)
     func hostOpenURL(_ url: URL)
+    func hostAiChanged()
 }
 
 final class OfficeScheme: NSObject, WKURLSchemeHandler {
@@ -160,7 +163,7 @@ final class OfficeScheme: NSObject, WKURLSchemeHandler {
                         try h.seek(toOffset: o)
                         return (200, "application/octet-stream", try h.read(upToCount: l) ?? Data())
                     }
-                    return (200, "application/octet-stream", try Data(contentsOf: file, options: .mappedIfSafe))
+                    return (200, "application/octet-stream", try coordRead(file))
                 case "writeFileRaw":
                     try write(body, to: file)
                     return (200, "application/octet-stream", Data())
@@ -194,9 +197,57 @@ final class OfficeScheme: NSObject, WKURLSchemeHandler {
             default: return fail("unknown AEApp method \(method)")
             }
         // the editors ask for these when they start; this app has no AI and no other storage place
-        case "AEAi", "AEStorage", "AEDictation": return json([:])
+        case "AEAi":
+            switch method {
+            case "get": return json(AIStore.snapshot())
+            case "set":
+                do { let snap = try AIStore.set(args); DispatchQueue.main.async { self.host?.hostAiChanged() }; return json(snap) } catch { return fail(error.localizedDescription) }
+            case "export": return json(AIStore.export())
+            default: return fail("unknown AEAi method \(method)")
+            }
+        case "AEStorage":
+            switch method {
+            case "info": return json(Storage.info())
+            case "set":
+                let kind = args["kind"] as? String ?? "", copy = args["copy"] as? Bool ?? false
+                var parent: URL?
+                if kind == "custom" {
+                    parent = wait { done in self.host?.hostPickFolder(completion: { done($0) }) ?? done(nil) }
+                    if parent == nil { return json(["canceled": true]) }
+                }
+                let sem = DispatchSemaphore(value: 0)
+                var res: Result<URL, Error> = .failure(NSError(domain: "iosHWP", code: 1))
+                Storage.set(kind: kind, copy: copy, parent: parent) { res = $0; sem.signal() }
+                sem.wait()
+                switch res {
+                case .success(let u): return json(["ok": true, "path": u.path, "label": Storage.label(kind, u)])
+                case .failure(let e): return fail(e.localizedDescription)
+                }
+            default: return fail("unknown AEStorage method \(method)")
+            }
+        // 받아쓰기 is the app's own mic button (HwpWebController)
+        case "AEDictation": return json([:])
         default: return fail("unknown plugin \(plugin)")
         }
+    }
+
+    // iCloud and picked folders: reads and writes go through a file coordinator (iCloud sees one finished change); a file
+    // iCloud has not downloaded is asked for first (its placeholder is ".<name>.icloud")
+    private func coordRead(_ url: URL) throws -> Data {
+        let fm = FileManager.default
+        if Storage.coordinated {
+            if !fm.fileExists(atPath: url.path) {
+                let ph = url.deletingLastPathComponent().appendingPathComponent("." + url.lastPathComponent + ".icloud")
+                if fm.fileExists(atPath: ph.path) { try? fm.startDownloadingUbiquitousItem(at: url) }
+            }
+            var err: NSError?, out: Data?, inner: Error?
+            NSFileCoordinator().coordinate(readingItemAt: url, options: [], error: &err) { u in
+                do { out = try Data(contentsOf: u, options: .mappedIfSafe) } catch { inner = error }
+            }
+            if let e = err ?? (inner as NSError?) { throw e }
+            return out ?? Data()
+        }
+        return try Data(contentsOf: url, options: .mappedIfSafe)
     }
 
     private func target(_ dir: String, _ rel: String) -> URL? {
@@ -204,6 +255,18 @@ final class OfficeScheme: NSObject, WKURLSchemeHandler {
     }
 
     private func write(_ data: Data, to file: URL) throws {
+        if Storage.coordinated {
+            var err: NSError?, inner: Error?
+            NSFileCoordinator().coordinate(writingItemAt: file, options: .forReplacing, error: &err) { u in
+                do { try self.writeLocal(data, to: u) } catch { inner = error }
+            }
+            if let e = err ?? (inner as NSError?) { throw e }
+            return
+        }
+        try writeLocal(data, to: file)
+    }
+
+    private func writeLocal(_ data: Data, to file: URL) throws {
         let fm = FileManager.default
         try fm.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
         // beside, then in place: a half-written document is never what the file holds
@@ -218,7 +281,7 @@ final class OfficeScheme: NSObject, WKURLSchemeHandler {
         let fm = FileManager.default
         do {
             switch method {
-            case "readFile": return json(["data": try Data(contentsOf: file).base64EncodedString()])
+            case "readFile": return json(["data": try coordRead(file).base64EncodedString()])
             case "writeFile":
                 guard let s = args["data"] as? String, let d = Data(base64Encoded: s) else { return fail("Invalid data") }
                 try write(d, to: file)
@@ -234,8 +297,17 @@ final class OfficeScheme: NSObject, WKURLSchemeHandler {
             case "readdir":
                 var list: [[String: Any]] = []
                 for u in (try? fm.contentsOfDirectory(at: file, includingPropertiesForKeys: [.isDirectoryKey, .fileSizeKey, .contentModificationDateKey])) ?? [] {
-                    let name = u.lastPathComponent
+                    var name = u.lastPathComponent
                     if name.hasSuffix(".ae-tmp") { continue }
+                    // a file iCloud has not downloaded: listed under its own name, with no size yet
+                    if name.hasPrefix(".") && name.hasSuffix(".icloud") && name.count > ".icloud".count + 1 {
+                        name = String(name.dropFirst().dropLast(".icloud".count))
+                        if list.contains(where: { ($0["name"] as? String) == name }) { continue }
+                        try? fm.startDownloadingUbiquitousItem(at: file.appendingPathComponent(name))
+                        list.append(["name": name, "type": "file", "size": 0, "mtime": 0, "cloud": true])
+                        continue
+                    }
+                    if name.hasPrefix(".") { continue }
                     let v = try? u.resourceValues(forKeys: [.isDirectoryKey, .fileSizeKey, .contentModificationDateKey])
                     list.append(["name": name, "type": v?.isDirectory == true ? "directory" : "file", "size": v?.fileSize ?? 0,
                                  "mtime": Int((v?.contentModificationDate?.timeIntervalSince1970 ?? 0) * 1000)])

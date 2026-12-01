@@ -10,6 +10,7 @@ struct IosHWPApp: App {
         WindowGroup {
             LibraryView(session: $session)
                 .environmentObject(library)
+                .task { Storage.setup { library.reload() } }
                 .onOpenURL { url in
                     // "Open in iosHWP" from Files, Mail, …
                     if url.isFileURL, let s = library.importFile(url) { session = s }
@@ -32,6 +33,7 @@ struct LibraryView: View {
     @State private var renaming: DocItem?
     @State private var newName = ""
     @State private var message: String?
+    @State private var settings = false
 
     var body: some View {
         NavigationStack {
@@ -65,6 +67,7 @@ struct LibraryView: View {
             .navigationTitle("iosHWP")
             .toolbar {
                 ToolbarItemGroup(placement: .navigationBarTrailing) {
+                    Button { settings = true } label: { Label("설정", systemImage: "gearshape") }
                     Button { picking = true } label: { Label("파일 열기", systemImage: "folder") }
                     Button { session = Session(path: nil, imported: false) } label: { Label("새 문서", systemImage: "plus") }
                 }
@@ -81,6 +84,7 @@ struct LibraryView: View {
             }
             .alert(message ?? "", isPresented: Binding(get: { message != nil }, set: { if !$0 { message = nil } })) { Button("확인") {} }
         }
+        .sheet(isPresented: $settings) { SettingsView { settings = false; library.reload() } }
         .fullScreenCover(item: $session, onDismiss: { library.reload() }) { s in
             HwpScreen(open: s.path, imported: s.imported) { session = nil }.ignoresSafeArea()
         }

@@ -16,20 +16,27 @@ final class Library: ObservableObject {
     @Published var items: [DocItem] = []
 
     init() {
-        for d in ["HWP", "HWPX"] { try? FileManager.default.createDirectory(at: Paths.documents.appendingPathComponent(d, isDirectory: true), withIntermediateDirectories: true) }
         reload()
+        NotificationCenter.default.addObserver(forName: .storageChanged, object: nil, queue: .main) { [weak self] _ in self?.reload() }
     }
 
     func reload() {
         let fm = FileManager.default
         let root = Paths.documents.standardizedFileURL.resolvingSymlinksInPath()
         var out: [DocItem] = []
-        if let en = fm.enumerator(at: root, includingPropertiesForKeys: [.contentModificationDateKey, .fileSizeKey, .isRegularFileKey], options: [.skipsHiddenFiles]) {
+        if let en = fm.enumerator(at: root, includingPropertiesForKeys: [.contentModificationDateKey, .fileSizeKey, .isRegularFileKey], options: []) {
             for case let u as URL in en {
+                var u = u
+                // a file iCloud has not downloaded is a hidden ".<name>.icloud": listed under its own name
+                let n = u.lastPathComponent
+                if n.hasPrefix(".") && n.hasSuffix(".icloud") && n.count > ".icloud".count + 1 {
+                    u = u.deletingLastPathComponent().appendingPathComponent(String(n.dropFirst().dropLast(".icloud".count)))
+                } else if n.hasPrefix(".") { continue }
                 let ext = u.pathExtension.lowercased()
                 guard ext == "hwp" || ext == "hwpx" else { continue }
                 let v = try? u.resourceValues(forKeys: [.contentModificationDateKey, .fileSizeKey])
                 let full = u.standardizedFileURL.resolvingSymlinksInPath().path
+                guard full.hasPrefix(root.path + "/") else { continue }
                 let rel = String(full.dropFirst(root.path.count + 1))
                 out.append(DocItem(rel: rel, modified: v?.contentModificationDate ?? .distantPast, size: v?.fileSize ?? 0))
             }

@@ -3,11 +3,16 @@ import UIKit
 import WebKit
 
 /// the HWP editor (office/hwp, a web app) full screen in a WKWebView
-final class HwpWebController: UIViewController, WKUIDelegate, WKNavigationDelegate, OfficeHostDelegate, UIDocumentPickerDelegate {
+final class HwpWebController: UIViewController, WKUIDelegate, WKNavigationDelegate, WKScriptMessageHandler, OfficeHostDelegate, UIDocumentPickerDelegate {
     private let url: URL
     private let scheme = OfficeScheme()
     private var webView: WKWebView!
     private var pickCompletion: ((URL?) -> Void)?
+    private var pickIsFolder = false
+    // 받아쓰기: the mic button, the words as they come, the text put in at the cursor when listening ends
+    private let mic = UIButton(type: .system)
+    private let live = UILabel()
+    private var listening = false
     var onClose: (() -> Void)?
 
     /// `open`: the document's path as the editor names it ("/Documents/HWPX/문서.hwpx"), nil for a new one;
@@ -28,6 +33,11 @@ final class HwpWebController: UIViewController, WKUIDelegate, WKNavigationDelega
         super.viewDidLoad()
         view.backgroundColor = .systemBackground
         let cfg = WKWebViewConfiguration()
+        // the editor's "AI settings" link posts ae-open-settings to its parent (itself, here): the app's settings open
+        let ucc = WKUserContentController()
+        ucc.add(self, name: "iosHWP")
+        ucc.addUserScript(WKUserScript(source: "window.addEventListener('message',function(e){var d=e.data;if(d&&d.type==='ae-open-settings'){window.webkit.messageHandlers.iosHWP.postMessage({action:'settings'})}})", injectionTime: .atDocumentStart, forMainFrameOnly: true))
+        cfg.userContentController = ucc
         cfg.setURLSchemeHandler(scheme, forURLScheme: "office")
         cfg.setURLSchemeHandler(scheme, forURLScheme: "genoffice-app")
         cfg.allowsInlineMediaPlayback = true
@@ -47,8 +57,89 @@ final class HwpWebController: UIViewController, WKUIDelegate, WKNavigationDelega
             webView.trailingAnchor.constraint(equalTo: view.trailingAnchor),
             webView.bottomAnchor.constraint(equalTo: view.bottomAnchor),
         ])
+        buildMic()
         webView.load(URLRequest(url: url))
+        NotificationCenter.default.addObserver(self, selector: #selector(aiChanged), name: .aiChanged, object: nil)
+        NotificationCenter.default.addObserver(self, selector: #selector(storageChanged), name: .storageChanged, object: nil)
         // the app going to the background: the editor saves what is open (its own pagehide / visibility handlers)
+    }
+
+    func userContentController(_ c: WKUserContentController, didReceive message: WKScriptMessage) {
+        guard let m = message.body as? [String: Any], (m["action"] as? String) == "settings" else { return }
+        let host = UIHostingController(rootView: SettingsView { [weak self] in self?.dismiss(animated: true) })
+        top().present(host, animated: true)
+    }
+
+    @objc private func aiChanged() { webView.evaluateJavaScript("window.__aeAiRefresh && window.__aeAiRefresh()", completionHandler: nil) }
+    /// the documents moved: the editor reads its folders again
+    @objc private func storageChanged() { webView.reload() }
+    func hostAiChanged() { aiChanged() }
+
+    // MARK: 받아쓰기
+
+    private func buildMic() {
+        var c = UIButton.Configuration.filled()
+        c.image = UIImage(systemName: "mic.fill", withConfiguration: UIImage.SymbolConfiguration(pointSize: 22, weight: .medium))
+        c.cornerStyle = .capsule
+        c.baseBackgroundColor = UIColor.systemBlue.withAlphaComponent(0.92)
+        c.baseForegroundColor = .white
+        mic.configuration = c
+        mic.accessibilityLabel = "받아쓰기"
+        mic.translatesAutoresizingMaskIntoConstraints = false
+        mic.addTarget(self, action: #selector(micTapped), for: .touchUpInside)
+        live.translatesAutoresizingMaskIntoConstraints = false
+        live.numberOfLines = 3
+        live.font = .systemFont(ofSize: 15)
+        live.textColor = .white
+        live.backgroundColor = UIColor(white: 0, alpha: 0.7)
+        live.layer.cornerRadius = 10
+        live.layer.masksToBounds = true
+        live.isHidden = true
+        view.addSubview(mic); view.addSubview(live)
+        NSLayoutConstraint.activate([
+            mic.trailingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.trailingAnchor, constant: -14),
+            mic.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor, constant: -64),
+            mic.widthAnchor.constraint(equalToConstant: 52), mic.heightAnchor.constraint(equalToConstant: 52),
+            live.trailingAnchor.constraint(equalTo: mic.leadingAnchor, constant: -8),
+            live.centerYAnchor.constraint(equalTo: mic.centerYAnchor),
+            live.widthAnchor.constraint(lessThanOrEqualToConstant: 420),
+            live.leadingAnchor.constraint(greaterThanOrEqualTo: view.safeAreaLayoutGuide.leadingAnchor, constant: 16),
+        ])
+    }
+
+    @objc private func micTapped() {
+        if listening { AEDictation.shared.stop(); return } // the last words come as final
+        AEDictation.shared.nativeListener = { [weak self] text, final in
+            guard let self else { return }
+            self.live.isHidden = text.isEmpty && !final
+            self.live.text = "  " + text + "  "
+            if final { self.endListening(text) }
+        }
+        let lang = Locale.preferredLanguages.first?.hasPrefix("en") == true ? "en-US" : "ko-KR"
+        AEDictation.shared.start(lang: lang) { [weak self] err in
+            guard let self else { return }
+            if let err {
+                AEDictation.shared.nativeListener = nil
+                let a = UIAlertController(title: "받아쓰기를 시작하지 못했습니다", message: err == "mic-denied" || err == "speech-denied" ? "설정 › iosHWP 에서 마이크와 음성 인식을 허용해 주세요." : err, preferredStyle: .alert)
+                a.addAction(UIAlertAction(title: "확인", style: .default))
+                self.top().present(a, animated: true)
+                return
+            }
+            self.listening = true
+            self.mic.configuration?.baseBackgroundColor = UIColor.systemRed.withAlphaComponent(0.92)
+            self.mic.configuration?.image = UIImage(systemName: "stop.fill", withConfiguration: UIImage.SymbolConfiguration(pointSize: 22, weight: .medium))
+        }
+    }
+
+    private func endListening(_ text: String) {
+        listening = false
+        AEDictation.shared.nativeListener = nil
+        mic.configuration?.baseBackgroundColor = UIColor.systemBlue.withAlphaComponent(0.92)
+        mic.configuration?.image = UIImage(systemName: "mic.fill", withConfiguration: UIImage.SymbolConfiguration(pointSize: 22, weight: .medium))
+        live.isHidden = true
+        guard !text.isEmpty, let data = try? JSONSerialization.data(withJSONObject: ["type": "ae-dictation-insert", "text": text]), let json = String(data: data, encoding: .utf8) else { return }
+        // the page puts it where the cursor is (the field focused, else the one focused last)
+        webView.evaluateJavaScript("window.postMessage(\(json),'*')", completionHandler: nil)
     }
 
     // MARK: the editor's own home button goes back to the list
@@ -106,8 +197,17 @@ final class HwpWebController: UIViewController, WKUIDelegate, WKNavigationDelega
         } catch { completion(error) }
     }
 
+    func hostPickFolder(completion: @escaping (URL?) -> Void) {
+        pickCompletion = completion
+        pickIsFolder = true
+        let picker = UIDocumentPickerViewController(forOpeningContentTypes: [.folder], asCopy: false)
+        picker.delegate = self
+        top().present(picker, animated: true)
+    }
+
     func hostPickDocument(completion: @escaping (URL?) -> Void) {
         pickCompletion = completion
+        pickIsFolder = false
         let picker = UIDocumentPickerViewController(forOpeningContentTypes: [.item], asCopy: false)
         picker.delegate = self
         picker.directoryURL = Paths.documents
@@ -146,4 +246,9 @@ struct HwpScreen: UIViewControllerRepresentable {
         return c
     }
     func updateUIViewController(_ vc: HwpWebController, context: Context) {}
+}
+
+extension Notification.Name {
+    static let aiChanged = Notification.Name("iosHWP.aiChanged")
+    static let storageChanged = Notification.Name("iosHWP.storageChanged")
 }

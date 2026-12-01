@@ -19,9 +19,13 @@
 
 1. **CI 통과** → `.xcodeproj`가 main에 올라왔는지 확인 → README대로 clone/open/build 해 보기.
 2. **실기기 점검** (사용자): 새 문서 → 글 입력 → 저장 → 파일 앱에서 보이는지, .hwp/.hwpx 열기, 한글 입력(IME), 서식, 표, 이미지, 인쇄, 공유, 앱 전환 후 복귀, 큰 문서. 오류는 `설정 › 진단 정보`가 아니라 이 앱에는 없으므로 Safari 웹 인스펙터(`isInspectable`)로 콘솔을 볼 것.
-3. 웹 번들이 기대하지만 여기에 없는 것: 사용자 설정/진단 화면, AI(`AEAi`는 빈 응답), 받아쓰기, iCloud 문서 폴더, 문서 위치 선택(`AEStorage`), PDF 렌더(`AEPdf`). 한글 편집에 필요한 것만 구현했고, 필요하면 AllEditor의 `AllEditorOfficePlugin.swift`/`office.rs`를 참고해 옮길 것.
-4. 요청 본문: 사용자 지정 스킴의 `POST` 본문(`httpBody` 또는 `httpBodyStream`)이 실기기에서 모두 도착하는지 확인(큰 문서를 저장해 보기). 도착하지 않으면 `writeFileRaw` 대신 쿼리/청크 방식으로 바꿔야 함.
-5. 앱 아이콘 교체, 이름·번들 id·서명 정리.
+3. **들어 있는 기능 (2026-12-01 추가, 모두 실기기 미확인)**:
+   - AI: `AIStore.swift` — 키는 키체인, 서비스·모델은 UserDefaults. 웹은 `AEAi.export`로 받아 `ai-settings.json`(메모리)을 만들고 AI 서비스를 웹 뷰에서 직접 부름. 설정 화면(`SettingsView`)에서 입력. 편집기의 "AI 설정" 링크(`ae-open-settings`)도 이 화면을 엶.
+   - 받아쓰기: `Dictation.swift` + 편집기 오른쪽 아래 마이크 버튼(`HwpWebController`). 말하고 다시 누르면 `ae-dictation-insert` 메시지로 커서 자리에 글이 들어감.
+   - 문서 저장 위치: `Storage.swift` — iCloud Drive(컨테이너 `iCloud.com.mrnoh99.ioshwp`, 파일 앱에 'iosHWP') / 이 기기 / 다른 폴더(북마크). 기본은 iCloud가 있으면 iCloud. iCloud·폴더는 파일 코디네이터로 읽고 쓰며, 내려받지 않은 파일(`.이름.icloud`)은 이름으로 보이고 열 때 내려받음. **기기에서 iCloud를 쓰려면 Xcode에서 유료 개발자 계정 Team을 고르고 iCloud(CloudDocuments) capability가 붙어야 함** (`iosHWP.entitlements`는 CI가 만듦).
+4. 여전히 없는 것: 사용자 설정 중 AI 외 항목, 진단 정보 화면, PDF 렌더(`AEPdf`)
+5. 요청 본문: 사용자 지정 스킴의 `POST` 본문(`httpBody` 또는 `httpBodyStream`)이 실기기에서 모두 도착하는지 확인(큰 문서를 저장해 보기). 도착하지 않으면 `writeFileRaw` 대신 쿼리/청크 방식으로 바꿔야 함.
+6. 앱 아이콘 교체, 이름·번들 id·서명 정리.
 
 ## 3. 규칙
 
