@@ -259,9 +259,15 @@ final class OfficeScheme: NSObject, WKURLSchemeHandler {
 
     private func write(_ data: Data, to file: URL) throws {
         // the original is saved first; if that fails the document is left untouched
-        try Backup.beforeOverwrite(file) {
-            FileManager.default.fileExists(atPath: file.path) ? try self.coordRead(file) : nil
+        var original: Data?
+        if Backup.isDocument(file), FileManager.default.fileExists(atPath: file.path) { original = try coordRead(file) }
+        // a password-protected or 배포용 .hwp cannot be written back correctly: it is left as it is
+        if file.pathExtension.lowercased() == "hwp", let o = original, let info = HwpInfo.inspect(o), info.protected {
+            throw NSError(domain: "iosHWP", code: 1, userInfo: [NSLocalizedDescriptionKey: info.encrypted
+                ? "암호가 걸린 문서는 저장할 수 없습니다. 원본은 그대로 두었습니다."
+                : "배포용 문서는 저장할 수 없습니다. 원본은 그대로 두었습니다."])
         }
+        try Backup.beforeOverwrite(file) { original }
         if ExternalFiles.shared.isExternal(file) {
             // in place, in the file's own format: only the file itself is within reach (not its folder), so no temp file beside it
             var err: NSError?, inner: Error?

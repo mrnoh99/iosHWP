@@ -69,6 +69,8 @@ PDF 렌더(`AEPdf`), 홈/탭/설정 웹 화면 전체(대신 네이티브 목록
 
 ## 5. 다음 할 일 (우선순위)
 
+0. (진행 중) `.hwp` 저장 보정을 Swift로(방법 B, ieumoffice `src-tauri/src/hwp/` 참고). 1단계 완료: `HwpContainer.swift`(OLE2 읽기 + FileHeader 판정, 암호·배포용 .hwp 저장 거절). 2단계: 압축 해제·레코드 파싱, 3단계: 필드 종류·구역 꼬리 복원과 스트림 재기록. HWPX 암호 판정(ZIP manifest)은 아직.
+
 1. 사용자가 실기기에서 §3을 확인하고 §6에 결과를 적는다. 실패가 나오면 위험 순서대로 원인을 좁힌다.
 2. 앱 아이콘 교체(지금은 임시 그림), 앱 이름·번들 id·Team·버전 정리, 개인정보 설명.
 3. 편집기 ⌂ 말고도 앱 전환·종료 때 저장이 되는지(웹의 `pagehide`/`visibilitychange` 저장 핸들러에 의존) 확인하고, 필요하면 `sceneWillResignActive`에서 `evaluateJavaScript("window.__aeFlush && __aeFlush()")` 호출.
