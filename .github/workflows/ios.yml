@@ -27,10 +27,13 @@ jobs:
           xcodebuild -project iosHWP.xcodeproj -scheme iosHWP \
             -destination 'generic/platform=iOS Simulator' CODE_SIGNING_ALLOWED=NO build 2>&1 | tee "$RUNNER_TEMP/build.log" | tail -n 40 \
             || { grep -E "error:" "$RUNNER_TEMP/build.log" | sort -u | head -30 | while read -r l; do echo "::error title=xcodebuild::$(echo "$l" | cut -c1-900)"; done; exit 1; }
-      - name: Commit the generated project (main only)
-        if: github.ref == 'refs/heads/main'
+      - name: Commit the generated project (main, and the claude/ dev branches: runs on main were not getting a runner)
+        if: github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/heads/claude/')
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add -f iosHWP.xcodeproj iosHWP/Info.plist iosHWP/iosHWP.entitlements
-          if git diff --cached --quiet; then echo "project unchanged"; else git commit -m "CI: generated Xcode project" && git push; fi
+          if git diff --cached --quiet; then echo "project unchanged"; exit 0; fi
+          git commit -m "CI: generated Xcode project"
+          # the branch may have moved while this ran: take what is new, then push (no force)
+          git push || { git pull --rebase origin "$GITHUB_REF_NAME" && git push; }
