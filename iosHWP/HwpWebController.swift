@@ -298,6 +298,7 @@ final class HwpWebController: UIViewController, WKUIDelegate, WKNavigationDelega
             // the pasteboard keeps what was copied before: so what was written is read back, and the plain text alone is the fallback.
             let text = (m["text"] as? String) ?? "", html = (m["html"] as? String) ?? ""
             let pb = UIPasteboard.general
+            let before = pb.changeCount
             var how = "글"
             if !html.isEmpty {
                 var item: [String: Any] = ["public.html": html]
@@ -307,9 +308,12 @@ final class HwpWebController: UIViewController, WKUIDelegate, WKNavigationDelega
             } else if !text.isEmpty {
                 pb.string = text
             }
-            if !text.isEmpty && (pb.string ?? "").isEmpty {
-                pb.string = text          // the combined write did not take: the plain text alone
-                how = "글만(서식 쓰기 실패)"
+            // a write that did not take leaves what was there before (that is what then gets pasted): so the pasteboard must have
+            // changed and hold this text; if not, the plain text alone is written
+            let trim = { (x: String) in x.trimmingCharacters(in: .whitespacesAndNewlines).replacingOccurrences(of: "\r\n", with: "\n") }
+            if !text.isEmpty && (pb.changeCount == before || trim(pb.string ?? "") != trim(text)) {
+                pb.string = text
+                how = "글만(서식 쓰기가 안 먹어 대체)"
             }
             DiagLog.shared.add("클립보드에 씀(\(how)): 글 \(text.count)자, 서식 \(html.count)자 → 확인 \(pb.string?.count ?? 0)자")
             return
