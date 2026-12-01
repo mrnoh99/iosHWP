@@ -282,33 +282,47 @@ final class HwpWebController: UIViewController, WKUIDelegate, WKNavigationDelega
       //     reach (nothing of them came to 설정 › 진단). A tap on one of them is taken here and run on the same path as the app's menu;
       //     the editor's own handlers for that tap are stopped, so nothing runs twice. A real mouse is left alone.
       var rbNames={'edit:copy':'copy','edit:cut':'cut','edit:paste':'paste'}, rbDown=null, rbBlock=0, rbLast=0;
-      function rbBtn(el){ return el&&el.closest?el.closest('[data-cmd="edit:copy"],[data-cmd="edit:cut"],[data-cmd="edit:paste"]'):null }
+      // The toolbar's 오려두기 / 복사하기 / 붙이기 buttons have NO data-cmd and nothing in the editor wires them (index.html: plain
+      // <button class="tb-btn" title="복사하기 (Ctrl+C)">): they never did anything. They are found by their icon; the menu items of the
+      // same commands (data-cmd="edit:copy" …) are found by their attribute. Either way the command is run here.
+      function rbCmd(el){
+        var b=el&&el.closest?el.closest('[data-cmd="edit:copy"],[data-cmd="edit:cut"],[data-cmd="edit:paste"],.tb-btn'):null;
+        if(!b) return null;
+        var c=b.dataset&&b.dataset.cmd;
+        if(c) return rbNames[c]?{b:b,name:rbNames[c]}:null;          // another command: the editor wires it itself
+        if(b.querySelector){
+          if(b.querySelector('.icon-copy')) return {b:b,name:'copy'};
+          if(b.querySelector('.icon-cut')) return {b:b,name:'cut'};
+          if(b.querySelector('.icon-paste')) return {b:b,name:'paste'};
+        }
+        return null;
+      }
       function touchLike(e){ return e.pointerType!=='mouse'||e.__iosPen===true }
       function chrome(el){ return !!(el&&el.closest&&el.closest('#menu-bar, #icon-toolbar, #style-bar, #ae-ribbon')) }
       // the command of the button is run here, once per tap (the pointer path and the touch path below both lead here)
-      function ribbonAct(b,how){
+      function ribbonAct(hit,how){
         if(Date.now()-rbLast<600) return;
         rbLast=Date.now(); rbBlock=Date.now()+800;
-        var name=rbNames[b.dataset.cmd]; log('리본 '+name+' → 앱이 직접 실행 ('+how+')');
-        document.execCommand(name);
+        log('리본 '+hit.name+' → 앱이 직접 실행 ('+how+')');
+        document.execCommand(hit.name);
       }
       window.addEventListener('pointerdown',function(e){
-        var b=rbBtn(e.target);
-        if(!b){ rbDown=null; return; }
-        log('리본 눌림: '+b.dataset.cmd+' ('+e.pointerType+(e.__iosPen?'/pen':'')+')'+(b.classList&&b.classList.contains('disabled')?' [비활성]':''));
-        rbDown=touchLike(e)?{b:b,x:e.clientX,y:e.clientY}:null;
+        var hit=rbCmd(e.target);
+        if(!hit){ rbDown=null; return; }
+        log('리본 눌림: '+hit.name+' ('+e.pointerType+(e.__iosPen?'/pen':'')+')'+(hit.b.classList&&hit.b.classList.contains('disabled')?' [비활성]':''));
+        rbDown=touchLike(e)?{b:hit.b,hit:hit,x:e.clientX,y:e.clientY}:null;
       },true);
       window.addEventListener('pointerup',function(e){
-        var b=rbBtn(e.target); if(!b||!rbDown||rbDown.b!==b) return;
+        var hit=rbCmd(e.target); if(!hit||!rbDown||rbDown.b!==hit.b) return;
         var moved=Math.abs(e.clientX-rbDown.x)>12||Math.abs(e.clientY-rbDown.y)>12; rbDown=null;
-        if(!moved) ribbonAct(b,'포인터');
+        if(!moved) ribbonAct(hit,'포인터');
       },true);
       // the same by where the finger / pen touches the screen (not by what the event says it hit: something may lie over the button)
       var tDown=null;
       document.addEventListener('touchstart',function(e){
         var t=e.changedTouches[0]; if(!t||e.touches.length>1){ tDown=null; return; }
         var at=document.elementFromPoint(t.clientX,t.clientY), tg=e.target;
-        tDown={x:t.clientX,y:t.clientY,btn:rbBtn(at)||rbBtn(tg)};
+        tDown={x:t.clientX,y:t.clientY,hit:rbCmd(at)||rbCmd(tg)};
         // 설정 › 진단: a press on the tool areas, and what lies there
         if(chrome(at)||chrome(tg)){
           var b=(at&&at.closest&&at.closest('button, [data-cmd], .md-item, .tb-btn'))||at;
@@ -317,12 +331,12 @@ final class HwpWebController: UIViewController, WKUIDelegate, WKNavigationDelega
       },{capture:true,passive:true});
       document.addEventListener('touchend',function(e){
         var t=e.changedTouches[0], d=tDown; tDown=null;
-        if(!t||!d||!d.btn) return;
+        if(!t||!d||!d.hit) return;
         if(Math.abs(t.clientX-d.x)>12||Math.abs(t.clientY-d.y)>12) return;
-        ribbonAct(d.btn,'터치');
+        ribbonAct(d.hit,'터치');
       },{capture:true,passive:true});
       ['mousedown','mouseup','click'].forEach(function(n){
-        window.addEventListener(n,function(e){ if(e.isTrusted&&Date.now()<rbBlock&&rbBtn(e.target)){ e.stopImmediatePropagation(); e.preventDefault(); } },true);
+        window.addEventListener(n,function(e){ if(e.isTrusted&&Date.now()<rbBlock&&rbCmd(e.target)){ e.stopImmediatePropagation(); e.preventDefault(); } },true);
       });
 
       // 2c. any tap on the ribbon / toolbars / their menus: iOS does not always turn a tap into mouse events (it can take it for "the mouse
