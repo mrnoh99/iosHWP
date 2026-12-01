@@ -72,6 +72,8 @@ project.yml                  XcodeGen (iOS 16+, iPad 전용, 번들 id com.mrnoh
 
 **리본의 복사·잘라내기·붙이기 단추.** 이 단추들(`.tb-btn[data-cmd]`)은 `mousedown`에서 `dispatch`하고 `click`은 키보드(`detail===0`)만 받는다. 기기 진단에서 리본으로 누른 복사·붙이기가 우리 `execCommand` 연결에 한 번도 오지 않았다(메뉴·길게 누르기 경로는 동작). 터치 탭이 이 `mousedown` 경로에 왜 안 들어가는지는 소스만으로 미확인이라, `clipboardScript`가 `edit:copy|cut|paste` 단추의 터치/펜 탭(`pointerdown`→`pointerup`, 12px 이내)을 직접 받아 `execCommand`(복사 이벤트를 편집기 입력창에 보내는 검증된 경로)로 실행하고, 같은 탭의 편집기 `mousedown/mouseup/click`은 800ms 동안 막아 두 번 실행되지 않게 한다. 진짜 마우스는 그대로 편집기가 처리. 진단 기록: `리본 눌림: edit:copy (touch)`(비활성 표시 포함), `리본 copy → 앱이 직접 실행`. 다른 리본 단추는 건드리지 않는다.
 
+**Pencil 선택 뒤 메뉴, 도구 모음 진단.** 빌드 54 기록: 손가락 길게 누르기→메뉴 복사→붙이기가 반복 성공, `길게 누른 뒤 손가락을 뗄 때의 mousedown/mouseup/click을 막음`이 실제로 찍힘(가설 확인), Pencil 끌기(16자)·두 번 탭(5자) 선택도 성공. 그러나 리본 단추를 눌렀다는 `리본 눌림` 줄은 한 줄도 없었다(눌러 봤는지는 불명). 문제: Pencil로 범위를 고른 뒤 손가락 길게 누르기는 선택을 낱말 하나로 바꾸므로 Pencil 범위를 복사할 길이 리본뿐이었다 → Pencil로 끌거나 두 번 탭해 선택이 생기면(`__iosProbe`>0) 뗀 자리에 앱 메뉴(복사/잘라내기/붙이기/모두 선택)가 바로 뜬다(`pencilScript`). 또 `#menu-bar,#icon-toolbar,#style-bar,#ae-ribbon`의 모든 `pointerdown`을 `도구 모음 눌림: <요소> [data-cmd] "title" (pointerType)`으로 진단 기록에 남겨, 리본 단추를 누를 때 페이지에 무엇이 오는지 확인한다.
+
 ## 3. 알려진 위험 (실기기에서 먼저 볼 것, 위험한 순서)
 
 1. **사용자 지정 스킴의 POST 본문.** `WKURLSchemeTask.request.httpBody`는 `fetch`의 본문이 비어 올 수 있어 `httpBodyStream`도 읽도록 했지만(`OfficeScheme.body(of:)`) 실기기에서 검증 못 했습니다. 큰 문서를 저장해 파일이 온전한지 먼저 확인할 것. 도착하지 않으면 청크/쿼리 방식(`writeFileRaw` 대신)으로 바꿔야 합니다. (AllEditor의 Tauri/wry는 되는 것으로 확인됨 — 같은 WebKit 경로)

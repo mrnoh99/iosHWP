@@ -149,9 +149,16 @@ final class HwpWebController: UIViewController, WKUIDelegate, WKNavigationDelega
           if(c.n===2){ fire('dblclick',el,t,0,2); if(window.__iosSelectWord) setTimeout(window.__iosSelectWord,60); }   // a double tap selects the word
           last={t:Date.now(),x:t.clientX,y:t.clientY,n:c.n>=3?0:c.n};
         } else { last={t:0,x:0,y:0,n:0}; }
-        setTimeout(function(){   // for 설정 › 진단: is something selected now?
-          try{ var n=window.__iosProbe?window.__iosProbe():-2;
-            window.webkit.messageHandlers.iosHWP.postMessage({action:'log',text:'Pencil 뗌: 끌기='+c.moved+(c.n>1?' 횟수 '+c.n:'')+' → 선택 글자수 '+n}) }catch(_){}
+        var upX=t.clientX, upY=t.clientY;
+        setTimeout(function(){   // for 설정 › 진단: is something selected now? and, as on iOS, the edit menu comes where the selection was made
+          try{ var n=window.__iosProbe?window.__iosProbe():-2, post=function(a){window.webkit.messageHandlers.iosHWP.postMessage(a)};
+            post({action:'log',text:'Pencil 뗌: 끌기='+c.moved+(c.n>1?' 횟수 '+c.n:'')+' → 선택 글자수 '+n});
+            if(n>0&&(c.moved||c.n>=2)){
+              var x=upX, y=upY, w=window;
+              try{ while(w!==w.top&&w.frameElement){ var r=w.frameElement.getBoundingClientRect(); x+=r.left; y+=r.top; w=w.parent } }catch(_){}
+              post({action:'editmenu',x:x,y:y});
+            }
+          }catch(_){}
         },200);
       }
       document.addEventListener('touchend',function(e){end(e,false)},{capture:true,passive:false});
@@ -274,6 +281,12 @@ final class HwpWebController: UIViewController, WKUIDelegate, WKNavigationDelega
       // 2b. the ribbon's 복사 / 잘라내기 / 붙이기 buttons run their command on a mouse press, which a tap on an iPad did not
       //     reach (nothing of them came to 설정 › 진단). A tap on one of them is taken here and run on the same path as the app's menu;
       //     the editor's own handlers for that tap are stopped, so nothing runs twice. A real mouse is left alone.
+      // every press on the ribbon / toolbars is noted (what a tap on a button brings to the page), for 설정 › 진단
+      window.addEventListener('pointerdown',function(e){
+        var t=e.target; if(!(t&&t.closest&&t.closest('#menu-bar, #icon-toolbar, #style-bar, #ae-ribbon'))) return;
+        var b=t.closest('button, [data-cmd], .md-item, .tb-btn')||t;
+        log('도구 모음 눌림: '+tag(b)+((b.dataset&&b.dataset.cmd)?' ['+b.dataset.cmd+']':'')+(b.title?' "'+b.title+'"':'')+' ('+e.pointerType+(e.__iosPen?'/pen':'')+')');
+      },true);
       var rbNames={'edit:copy':'copy','edit:cut':'cut','edit:paste':'paste'}, rbDown=null, rbBlock=0;
       function rbBtn(el){ return el&&el.closest?el.closest('[data-cmd="edit:copy"],[data-cmd="edit:cut"],[data-cmd="edit:paste"]'):null }
       function touchLike(e){ return e.pointerType!=='mouse'||e.__iosPen===true }
