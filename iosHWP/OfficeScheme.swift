@@ -268,6 +268,9 @@ final class OfficeScheme: NSObject, WKURLSchemeHandler {
                 : "배포용 문서는 저장할 수 없습니다. 원본은 그대로 두었습니다."])
         }
         try Backup.beforeOverwrite(file) { original }
+        // put back what the editor's engine drops when it writes an .hwp (master pages, memos, unknown fields)
+        var data = data
+        if file.pathExtension.lowercased() == "hwp", let o = original { data = HwpFixes.apply(saved: data, original: o) }
         if ExternalFiles.shared.isExternal(file) {
             // in place, in the file's own format: only the file itself is within reach (not its folder), so no temp file beside it
             var err: NSError?, inner: Error?

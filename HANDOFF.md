@@ -69,7 +69,7 @@ PDF 렌더(`AEPdf`), 홈/탭/설정 웹 화면 전체(대신 네이티브 목록
 
 ## 5. 다음 할 일 (우선순위)
 
-0. (진행 중) `.hwp` 저장 보정을 Swift로(방법 B, ieumoffice `src-tauri/src/hwp/` 참고). 1단계 완료: `HwpContainer.swift`(OLE2 읽기 + FileHeader 판정, 암호·배포용 .hwp 저장 거절). 2단계 완료: `HwpRecords.swift`(raw deflate 풀기 + 레코드 파싱; 알고리즘은 이음 샘플 13개로 Python에서 확인). 3단계: 필드 종류·구역 꼬리 복원과 스트림 재기록(OLE2 쓰기 필요). HWPX 암호 판정(ZIP manifest)은 아직.
+0. `.hwp` 저장 보정을 Swift로 옮김(방법 B, ieumoffice `src-tauri/src/hwp/` 참고). 1단계 `HwpContainer.swift`(OLE2 읽기, FileHeader 판정, 암호·배포용 .hwp 저장 거절), 2단계 `HwpRecords.swift`(raw deflate + 레코드 파싱), 3단계 `CompoundWriter.swift`(OLE2 쓰기) + `HwpFixes.swift`(구역 꼬리·미지 필드 종류 복원). `OfficeScheme.write`가 덮어쓰기 직전의 파일을 기준으로 보정하고, 되읽기 검증이 실패하면 편집기가 쓴 바이트를 그대로 저장한다. 알고리즘은 이음 샘플 .hwp 13개로 Python에서 검증(쓰기는 olefile로도 읽힘, 꼬리 복원은 3개에서 구역 바이트 일치). Swift 코드는 CI 컴파일만 확인, 실기기 미확인. 아직: 탭 폭·미리보기 갱신(엔진 측정값 필요), HWPX 암호 판정.
 
 1. 사용자가 실기기에서 §3을 확인하고 §6에 결과를 적는다. 실패가 나오면 위험 순서대로 원인을 좁힌다.
 2. 앱 아이콘 교체(지금은 임시 그림), 앱 이름·번들 id·Team·버전 정리, 개인정보 설명.

@@ -18,6 +18,8 @@ struct CompoundFile {
         let name: String
         let type: UInt8        // 1 storage, 2 stream, 5 root
         let left: UInt32, right: UInt32, child: UInt32
+        let clsid: Data
+        let state: UInt32
         let start: UInt32
         let size: Int
     }
@@ -73,7 +75,8 @@ struct CompoundFile {
             func l(_ o: Int) -> UInt32 { UInt32(dir[b + o]) | UInt32(dir[b + o + 1]) << 8 | UInt32(dir[b + o + 2]) << 16 | UInt32(dir[b + o + 3]) << 24 }
             let nameBytes = max(0, min(w(0x40), 64) - 2)
             let name = String(data: dir.subdata(in: b..<(b + nameBytes)), encoding: .utf16LittleEndian) ?? ""
-            entries.append(Entry(name: name, type: dir[b + 0x42], left: l(0x44), right: l(0x48), child: l(0x4c), start: l(0x74), size: Int(l(0x78))))
+            entries.append(Entry(name: name, type: dir[b + 0x42], left: l(0x44), right: l(0x48), child: l(0x4c),
+                                 clsid: dir.subdata(in: (b + 0x50)..<(b + 0x60)), state: l(0x60), start: l(0x74), size: Int(l(0x78))))
         }
         guard let root = entries.first, root.type == 5, let ms = readChain(root.start, size: root.size) else { return nil }
         miniStream = ms
@@ -133,6 +136,23 @@ struct CompoundFile {
         }
         return cur
     }
+
+    /// everything below the root, with its path ("/BodyText/Section0"), parents before children
+    func walk() -> [(path: String, index: Int)] {
+        var out: [(path: String, index: Int)] = []
+        func rec(_ parent: Int, _ prefix: String) {
+            for i in children(of: parent).sorted() {
+                let p = prefix + "/" + entries[i].name
+                out.append((p, i))
+                if entries[i].type == 1 { rec(i, p) }
+            }
+        }
+        rec(0, "")
+        return out
+    }
+
+    /// 512-byte sectors (version 3), what every HWP 5 file uses
+    var isVersion3: Bool { sectorSize == 512 }
 
     /// names inside a storage ("/BodyText")
     func names(in path: String) -> [String] {
