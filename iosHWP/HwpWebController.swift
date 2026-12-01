@@ -281,15 +281,17 @@ final class HwpWebController: UIViewController, WKUIDelegate, WKNavigationDelega
       // 2b. the ribbon's 복사 / 잘라내기 / 붙이기 buttons run their command on a mouse press, which a tap on an iPad did not
       //     reach (nothing of them came to 설정 › 진단). A tap on one of them is taken here and run on the same path as the app's menu;
       //     the editor's own handlers for that tap are stopped, so nothing runs twice. A real mouse is left alone.
-      // every press on the ribbon / toolbars is noted (what a tap on a button brings to the page), for 설정 › 진단
-      window.addEventListener('pointerdown',function(e){
-        var t=e.target; if(!(t&&t.closest&&t.closest('#menu-bar, #icon-toolbar, #style-bar, #ae-ribbon'))) return;
-        var b=t.closest('button, [data-cmd], .md-item, .tb-btn')||t;
-        log('도구 모음 눌림: '+tag(b)+((b.dataset&&b.dataset.cmd)?' ['+b.dataset.cmd+']':'')+(b.title?' "'+b.title+'"':'')+' ('+e.pointerType+(e.__iosPen?'/pen':'')+')');
-      },true);
-      var rbNames={'edit:copy':'copy','edit:cut':'cut','edit:paste':'paste'}, rbDown=null, rbBlock=0;
+      var rbNames={'edit:copy':'copy','edit:cut':'cut','edit:paste':'paste'}, rbDown=null, rbBlock=0, rbLast=0;
       function rbBtn(el){ return el&&el.closest?el.closest('[data-cmd="edit:copy"],[data-cmd="edit:cut"],[data-cmd="edit:paste"]'):null }
       function touchLike(e){ return e.pointerType!=='mouse'||e.__iosPen===true }
+      function chrome(el){ return !!(el&&el.closest&&el.closest('#menu-bar, #icon-toolbar, #style-bar, #ae-ribbon')) }
+      // the command of the button is run here, once per tap (the pointer path and the touch path below both lead here)
+      function ribbonAct(b,how){
+        if(Date.now()-rbLast<600) return;
+        rbLast=Date.now(); rbBlock=Date.now()+800;
+        var name=rbNames[b.dataset.cmd]; log('리본 '+name+' → 앱이 직접 실행 ('+how+')');
+        document.execCommand(name);
+      }
       window.addEventListener('pointerdown',function(e){
         var b=rbBtn(e.target);
         if(!b){ rbDown=null; return; }
@@ -299,11 +301,26 @@ final class HwpWebController: UIViewController, WKUIDelegate, WKNavigationDelega
       window.addEventListener('pointerup',function(e){
         var b=rbBtn(e.target); if(!b||!rbDown||rbDown.b!==b) return;
         var moved=Math.abs(e.clientX-rbDown.x)>12||Math.abs(e.clientY-rbDown.y)>12; rbDown=null;
-        if(moved) return;
-        rbBlock=Date.now()+800;
-        var name=rbNames[b.dataset.cmd]; log('리본 '+name+' → 앱이 직접 실행');
-        document.execCommand(name);
+        if(!moved) ribbonAct(b,'포인터');
       },true);
+      // the same by where the finger / pen touches the screen (not by what the event says it hit: something may lie over the button)
+      var tDown=null;
+      document.addEventListener('touchstart',function(e){
+        var t=e.changedTouches[0]; if(!t||e.touches.length>1){ tDown=null; return; }
+        var at=document.elementFromPoint(t.clientX,t.clientY), tg=e.target;
+        tDown={x:t.clientX,y:t.clientY,btn:rbBtn(at)||rbBtn(tg)};
+        // 설정 › 진단: a press on the tool areas, and what lies there
+        if(chrome(at)||chrome(tg)){
+          var b=(at&&at.closest&&at.closest('button, [data-cmd], .md-item, .tb-btn'))||at;
+          log('도구 모음 터치: 닿은 요소 '+tag(b)+((b&&b.dataset&&b.dataset.cmd)?' ['+b.dataset.cmd+']':'')+(b&&b.title?' "'+b.title+'"':'')+(tg!==at?' / 이벤트 대상 '+tag(tg):'')+' @'+Math.round(t.clientX)+','+Math.round(t.clientY)+(t.touchType==='stylus'?' (Pencil)':''));
+        }
+      },{capture:true,passive:true});
+      document.addEventListener('touchend',function(e){
+        var t=e.changedTouches[0], d=tDown; tDown=null;
+        if(!t||!d||!d.btn) return;
+        if(Math.abs(t.clientX-d.x)>12||Math.abs(t.clientY-d.y)>12) return;
+        ribbonAct(d.btn,'터치');
+      },{capture:true,passive:true});
       ['mousedown','mouseup','click'].forEach(function(n){
         window.addEventListener(n,function(e){ if(e.isTrusted&&Date.now()<rbBlock&&rbBtn(e.target)){ e.stopImmediatePropagation(); e.preventDefault(); } },true);
       });
