@@ -56,6 +56,8 @@ project.yml                  XcodeGen (iOS 16+, iPad 전용, 번들 id com.mrnoh
 
 **문서에 AI 적용 (역할 분담).** AI 패널과 문서 도구(`ieum-agent` 플러그인, PC 한글 편집기의 skill)는 편집기 번들(`office/hwp`) 안에 있고 Swift로 다시 만들지 않는다(번들은 산출물). Swift는 이음오피스 모바일 앱의 네이티브 쪽 역할을 맡는다: `AIGuard.swift` — ① AI는 **기본 꺼짐**(설정의 "AI 사용" 스위치, `AIStore.enabled`). 꺼져 있으면 `AEAi.export`가 키를 주지 않고 AI 패널(`.ai-dock`, `button.ai-entry` 등)을 숨긴다. ② 페이지가 https 서비스로 본문 있는 요청(POST 등)을 처음 보낼 때 서비스마다 한 번 확인(JS `confirm` → 네이티브 알림), 취소하면 요청을 거절한다. 모든 프레임에 문서 시작 시 주입. 쓰기 전 백업(`Backup`)이 AI 편집 결과 저장의 안전망이다. 미확인: AI 패널이 export 키로 실제 호출하는지, 패널의 다른 진입점이 숨겨지는지, WKWebView에서 confirm이 fetch 스트리밍과 함께 동작하는지.
 
+**홈과 탭 (AllEditor 홈과 같은 구성).** `HomeView.swift`: 브랜드 머리글, 새 한글 문서 카드, 파일 열기 카드(원래 위치에서 열기), 최근 문서(검색, 최신순·폴더별·종류별), 크레딧. `TabBar` + `Workspace.swift`: 위쪽 탭 막대(홈 + 열린 문서), 문서마다 편집기(WKWebView) 하나, 다른 탭의 편집기는 뒤에서 살아 있다. 같은 문서는 두 번 열지 않고 그 탭으로 간다. 경로가 있는 탭은 다음 실행 때 복원된다(저장 위치 정리 후). 탭을 닫으면 저장하지 않은 변경이 사라질 수 있어 확인을 묻는다. 열려 있는 문서의 이름 바꾸기·지우기는 막았다. 편집기의 ⌂ 버튼은 탭을 닫지 않고 홈 탭으로 간다. `Storage.setup`은 더 이상 문서를 iCloud로 자동 이동하지 않는다(이전 빌드가 이미 옮긴 기기는 iCloud 유지). **AI 연결 화면**(`AIConnectView.swift`)은 AllEditor 설정의 `renderAiConnect`와 같은 구성: 상태 줄, 제공자 카드 5 + 다른 제공자, 키·모델 입력, 키 만들기 ↗, 연결 확인(`AIKeyCheck`), 이 AI로 연결.
+
 ## 3. 알려진 위험 (실기기에서 먼저 볼 것, 위험한 순서)
 
 1. **사용자 지정 스킴의 POST 본문.** `WKURLSchemeTask.request.httpBody`는 `fetch`의 본문이 비어 올 수 있어 `httpBodyStream`도 읽도록 했지만(`OfficeScheme.body(of:)`) 실기기에서 검증 못 했습니다. 큰 문서를 저장해 파일이 온전한지 먼저 확인할 것. 도착하지 않으면 청크/쿼리 방식(`writeFileRaw` 대신)으로 바꿔야 합니다. (AllEditor의 Tauri/wry는 되는 것으로 확인됨 — 같은 WebKit 경로)
