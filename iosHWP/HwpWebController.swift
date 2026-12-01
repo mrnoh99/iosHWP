@@ -95,15 +95,30 @@ final class HwpWebController: UIViewController, WKUIDelegate, WKNavigationDelega
       if(window.__iosPencil) return; window.__iosPencil=true;
       // the pointer events of the Pencil are those of a mouse (the rulers' pins only start for a mouse)
       ['pointerdown','pointermove','pointerup','pointercancel'].forEach(function(n){
-        window.addEventListener(n,function(e){ if(e.pointerType==='pen'){ try{Object.defineProperty(e,'pointerType',{value:'mouse'})}catch(_){} } },true);
+        window.addEventListener(n,function(e){
+          if(e.pointerType==='pen'){ try{ e.__iosPen=true; Object.defineProperty(e,'pointerType',{value:'mouse'}) }catch(_){} }
+        },true);
       });
-      var cur=null, last={t:0,x:0,y:0,n:0};
+      var cur=null, last={t:0,x:0,y:0,n:0}, hover=null;
       function at(x,y){ return document.elementFromPoint(x,y)||document.body; }
       function fire(type,el,t,buttons,detail){
         var ev=new MouseEvent(type,{bubbles:true,cancelable:true,composed:true,view:window,clientX:t.clientX,clientY:t.clientY,
           screenX:t.screenX,screenY:t.screenY,button:0,buttons:buttons,detail:detail||1});
         el.dispatchEvent(ev); return ev;
       }
+      // hover: the Pencil held just above the screen (no contact) moves the mouse pointer: the editor's pointer logic
+      // (the cursor over a handle, what is under it) follows it
+      window.addEventListener('pointermove',function(e){
+        if(!e.__iosPen||e.buttons!==0||cur) return;
+        var first=!hover; hover={x:e.clientX,y:e.clientY,sx:e.screenX,sy:e.screenY};
+        if(!first) return;
+        requestAnimationFrame(function(){
+          var h=hover; hover=null; if(!h||cur) return;
+          var el=at(h.x,h.y);
+          if(!(el&&el.closest&&el.closest('canvas, #scroll-container'))||document.querySelector('.pdf-page')) return;
+          fire('mousemove',el,{clientX:h.x,clientY:h.y,screenX:h.sx,screenY:h.sy},0,0);
+        });
+      },true);
       function stylus(list){ for(var i=0;i<list.length;i++){ if(list[i].touchType==='stylus') return list[i]; } return null; }
       function find(list,id){ for(var i=0;i<list.length;i++){ if(list[i].identifier===id) return list[i]; } return null; }
       document.addEventListener('touchstart',function(e){
