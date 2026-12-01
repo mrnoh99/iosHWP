@@ -14,6 +14,7 @@
 		3FCF55FAC40203F363F8369F /* Workspace.swift in Sources */ = {isa = PBXBuildFile; fileRef = 771BA45C5E12DC0A97119819 /* Workspace.swift */; };
 		4394287CF04B50A8193E33E3 /* OfficeScheme.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3ED9724A3BEA325D3825A204 /* OfficeScheme.swift */; };
 		482885DBF3BC211FB6D0B76B /* WebViewInput.swift in Sources */ = {isa = PBXBuildFile; fileRef = C371B1BB5527331C11C34289 /* WebViewInput.swift */; };
+		4C378C7FD7069BB9B8AA06AB /* DiagLog.swift in Sources */ = {isa = PBXBuildFile; fileRef = 81DDBF284B7503CB0AE3540C /* DiagLog.swift */; };
 		607F961571AA62E67B4FBF32 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = B1D2509B164D0C73CE768393 /* Assets.xcassets */; };
 		67C6795E400BD7C0E67F5EE3 /* iosHWPApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB92766659F7D7F5DC34CCBC /* iosHWPApp.swift */; };
 		7180218E812A0E7EF4048305 /* HwpWebController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2739B4D7C26A041016E1430C /* HwpWebController.swift */; };
@@ -45,6 +46,7 @@
 		60E802186F3A3EE6E05F7316 /* ExternalFiles.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ExternalFiles.swift; sourceTree = "<group>"; };
 		634062CB319C778F2D374B85 /* HomeView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HomeView.swift; sourceTree = "<group>"; };
 		771BA45C5E12DC0A97119819 /* Workspace.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Workspace.swift; sourceTree = "<group>"; };
+		81DDBF284B7503CB0AE3540C /* DiagLog.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DiagLog.swift; sourceTree = "<group>"; };
 		8F972279CECFEB6EA28F24E7 /* iosHWP.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = iosHWP.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		A2116D94304B10563B3EC3BD /* Backup.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Backup.swift; sourceTree = "<group>"; };
 		A37761F98C6754440CEA9CBA /* BackupsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BackupsView.swift; sourceTree = "<group>"; };
@@ -72,6 +74,7 @@
 				A2116D94304B10563B3EC3BD /* Backup.swift */,
 				A37761F98C6754440CEA9CBA /* BackupsView.swift */,
 				FC0AC82098CB3C0480302A5A /* CompoundWriter.swift */,
+				81DDBF284B7503CB0AE3540C /* DiagLog.swift */,
 				3A0B2A703073F97CC7A5A785 /* Dictation.swift */,
 				60E802186F3A3EE6E05F7316 /* ExternalFiles.swift */,
 				634062CB319C778F2D374B85 /* HomeView.swift */,
@@ -184,6 +187,7 @@
 				94A4E30DAE82CFCECB354E5A /* Backup.swift in Sources */,
 				BCDDB422D37FF89754E52C77 /* BackupsView.swift in Sources */,
 				D47DA13A6266F5DB48CC459F /* CompoundWriter.swift in Sources */,
+				4C378C7FD7069BB9B8AA06AB /* DiagLog.swift in Sources */,
 				9640E82BD0CE1D0352124ABD /* Dictation.swift in Sources */,
 				8E6A5C87382BCFB83915DC9D /* ExternalFiles.swift in Sources */,
 				9B1037784818A3D6DCD0651A /* HomeView.swift in Sources */,
@@ -239,7 +243,7 @@
 				CLANG_WARN_UNREACHABLE_CODE = YES;
 				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
 				COPY_PHASE_STRIP = NO;
-				CURRENT_PROJECT_VERSION = 42;
+				CURRENT_PROJECT_VERSION = 45;
 				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
 				ENABLE_NS_ASSERTIONS = NO;
 				ENABLE_STRICT_OBJC_MSGSEND = YES;
@@ -333,7 +337,7 @@
 				CLANG_WARN_UNREACHABLE_CODE = YES;
 				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
 				COPY_PHASE_STRIP = NO;
-				CURRENT_PROJECT_VERSION = 42;
+				CURRENT_PROJECT_VERSION = 45;
 				DEBUG_INFORMATION_FORMAT = dwarf;
 				ENABLE_STRICT_OBJC_MSGSEND = YES;
 				ENABLE_TESTABILITY = YES;
