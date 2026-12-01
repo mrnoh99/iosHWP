@@ -39,7 +39,8 @@ struct RootView: View {
                 ForEach(workspace.tabs) { tab in
                     let on = workspace.selected == tab.id
                     HwpScreen(open: tab.path, onGenerate: { startGenerate(tab) }, tabID: tab.id) { workspace.showHome() }
-                        .ignoresSafeArea(.container, edges: .bottom)
+                        // the keyboard's bar (한/영, the hardware keyboard's shortcuts) floats over the editor: the editor is not made shorter for it
+                        .ignoresSafeArea([.container, .keyboard], edges: .bottom)
                         .opacity(on ? 1 : 0).allowsHitTesting(on).zIndex(on ? 1 : 0)
                         .accessibilityHidden(!on)
                 }

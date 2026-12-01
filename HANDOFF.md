@@ -80,6 +80,8 @@ project.yml                  XcodeGen (iOS 16+, iPad 전용, 번들 id com.mrnoh
 
 **Pencil = 마우스 (전체 화면).** `pencilScript`(모든 프레임): ① 문서(`#scroll-container`·눈금자): Pencil 터치를 `mousedown/move/up/click(dblclick)`으로 바꾼다. **누름은 0.5초 보류**한다 — 가만히 들고 있으면 마우스 오른쪽 클릭처럼 앱 메뉴(복사/잘라내기/붙이기/모두 선택)를 띄우고 **선택을 유지**한다(선택이 없으면 먼저 캐럿을 놓음). 탭은 뗄 때, 끌기는 6px 움직일 때 누름을 보낸다. 끌기·두 번 탭으로 선택이 생기면 뗀 자리에 메뉴. ② 그 밖(AI 패널의 글, 입력창): 글 위를 끌면 마우스처럼 선택(`caretRangeFromPoint`+`Selection.extend`, 스크롤 안 함), 가만히 들고 있으면 메뉴, 두 번 탭은 낱말 선택(입력창은 `setSelectionRange`, 글은 `Selection.modify`)+메뉴. 입력창의 단순 탭·끌기는 시스템에 맡긴다(포커스·캐럿·Scribble). 단추·링크·도구 모음·PDF 페이지는 건드리지 않는다. 메뉴 요청은 `{action:'editmenu',x,y,ctx:'editor'|'dom'}`이고 `HwpWebController.menuOnPage`가 ctx를 기억해 메뉴 동작을 가른다: `editor` → `execCommand`(편집기), `dom` → `__iosDomCopy/Paste/SelectAll`(`clipboardScript` 2a; 입력창 선택·`getSelection()` 글 복사, 입력창에 `insertText`로 붙이기). 손가락은 건드리지 않는다. **이 변경은 CI가 막힌 동안 올려 Swift가 컴파일 검증되지 않았다**(메뉴 코드의 작은 변경) — CI가 돌아오면 가장 먼저 확인할 것.
 
+**하단 한/영 막대가 화면을 줄이던 것.** 하드웨어 키보드가 있을 때 입력창에 포커스가 가면 iPadOS가 하단에 한/영·단축 막대(키보드 영역)를 띄우고, SwiftUI가 그만큼 편집기(`HwpScreen`) 높이를 줄였다(화면 하단의 검은 띠). `RootView`에서 `HwpScreen`에 `.ignoresSafeArea([.container, .keyboard], edges: .bottom)`를 주어 줄이지 않는다 — 막대는 편집기 위에 떠 있게 된다(막대 자체는 iPadOS의 것이라 모양·위치는 못 바꾼다). 독립 소프트 키보드가 올라올 때의 가림은 WebKit이 포커스된 입력을 스크롤해 보이게 하는 것에 맡긴다(미확인).
+
 ## 3. 알려진 위험 (실기기에서 먼저 볼 것, 위험한 순서)
 
 1. **사용자 지정 스킴의 POST 본문.** `WKURLSchemeTask.request.httpBody`는 `fetch`의 본문이 비어 올 수 있어 `httpBodyStream`도 읽도록 했지만(`OfficeScheme.body(of:)`) 실기기에서 검증 못 했습니다. 큰 문서를 저장해 파일이 온전한지 먼저 확인할 것. 도착하지 않으면 청크/쿼리 방식(`writeFileRaw` 대신)으로 바꿔야 합니다. (AllEditor의 Tauri/wry는 되는 것으로 확인됨 — 같은 WebKit 경로)
