@@ -31,6 +31,8 @@ project.yml                  XcodeGen (iOS 16+, iPad 전용, 번들 id com.mrnoh
 
 ## 2. 동작 방식 (꼭 이해할 것)
 
+**파일은 원래 위치에서 원래 형식으로.** 밖에서 연 .hwp/.hwpx는 복사·변환하지 않는다. `ExternalFiles`가 보안 범위 북마크를 저장하고 편집기에는 `/Documents/_ext/<id>/<이름>` 으로 보인다. 읽기·쓰기는 그 파일 자리에서 파일 코디네이터로 한다(폴더에는 권한이 없어 옆에 임시 파일을 못 만들므로 제자리 쓰기). `import=1`은 더 이상 쓰지 않으므로 .hwp는 .hwp로 저장된다. 목록에서 "빼기"는 목록에서만 지우고 원본은 건드리지 않는다. 쓰기 전 백업(`Backup`)이 제자리 쓰기의 안전망이다.
+
 **웹 앱이 기기와 말하는 법.** 편집기는 웹 앱입니다. 페이지가 `office://` 스킴에서 로드되면(`location.protocol === 'office:'`) 웹 쪽 shim(AllEditor `shim/runtime/native-files.ts`)이 "기기 모드"가 되어, 파일·AI·저장 위치 등을 `POST office://localhost/__ae/<plugin>/<method>` (JSON, 또는 `AEFiles/readFileRaw|writeFileRaw|appendFileRaw` 로 날 바이트)로 요청합니다. `OfficeScheme`가 그 요청에 답합니다. 원본(참고 구현): AllEditor `ieumoffice-ios/apps/mobile/src-tauri/src/office.rs` (Rust, 40 KB) + `…/ios/Sources/AllEditorOfficePlugin.swift`.
 
 | plugin.method | 하는 일 |

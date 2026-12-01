@@ -15,13 +15,12 @@ final class HwpWebController: UIViewController, WKUIDelegate, WKNavigationDelega
     private var listening = false
     var onClose: (() -> Void)?
 
-    /// `open`: the document's path as the editor names it ("/Documents/HWPX/문서.hwpx"), nil for a new one;
-    /// `imported`: a .hwp copied in from elsewhere (the editor saves it as .hwpx)
-    init(open: String?, imported: Bool) {
+    /// `open`: the document's path as the editor names it ("/Documents/HWPX/문서.hwpx", or "/Documents/_ext/<id>/문서.hwp"
+    /// for a file at its original place), nil for a new one. A .hwp is saved as .hwp, a .hwpx as .hwpx.
+    init(open: String?) {
         var c = URLComponents(string: "office://localhost/hwp/index.html")!
         var items: [URLQueryItem] = []
         if let open { items.append(URLQueryItem(name: "open", value: open)) }
-        if imported { items.append(URLQueryItem(name: "import", value: "1")) }
         c.queryItems = items.isEmpty ? nil : items
         self.url = c.url!
         super.init(nibName: nil, bundle: nil)
@@ -253,10 +252,9 @@ final class HwpWebController: UIViewController, WKUIDelegate, WKNavigationDelega
 /// the editor as a SwiftUI view
 struct HwpScreen: UIViewControllerRepresentable {
     let open: String?
-    let imported: Bool
     let onClose: () -> Void
     func makeUIViewController(context: Context) -> HwpWebController {
-        let c = HwpWebController(open: open, imported: imported)
+        let c = HwpWebController(open: open)
         c.onClose = onClose
         return c
     }

@@ -13,7 +13,7 @@ struct IosHWPApp: App {
                 .task { Storage.setup { library.reload() } }
                 .onOpenURL { url in
                     // "Open in iosHWP" from Files, Mail, …
-                    if url.isFileURL, let s = library.importFile(url) { session = s }
+                    if url.isFileURL, let s = library.openFile(url) { session = s }
                 }
         }
     }
@@ -23,7 +23,6 @@ struct IosHWPApp: App {
 struct Session: Identifiable {
     let id = UUID()
     let path: String?
-    let imported: Bool
 }
 
 struct LibraryView: View {
@@ -46,7 +45,7 @@ struct LibraryView: View {
                     }.frame(maxWidth: .infinity).padding(.vertical, 60).listRowSeparator(.hidden)
                 }
                 ForEach(library.items) { item in
-                    Button { session = Session(path: item.editorPath, imported: false) } label: {
+                    Button { session = Session(path: item.editorPath) } label: {
                         HStack {
                             Image(systemName: "doc.text").foregroundStyle(.blue)
                             VStack(alignment: .leading) {
@@ -57,8 +56,8 @@ struct LibraryView: View {
                         }
                     }
                     .swipeActions {
-                        Button(role: .destructive) { library.delete(item) } label: { Label("지우기", systemImage: "trash") }
-                        Button { newName = item.title; renaming = item } label: { Label("이름", systemImage: "pencil") }.tint(.blue)
+                        Button(role: .destructive) { library.delete(item) } label: { Label(item.external ? "목록에서 빼기" : "지우기", systemImage: item.external ? "minus.circle" : "trash") }
+                        if !item.external { Button { newName = item.title; renaming = item } label: { Label("이름", systemImage: "pencil") }.tint(.blue) }
                     }
                 }
                 Text("iosHWP — Developed by JaiSung NOH MD 2026\n이음오피스(IeumOffice, 박준일)의 한글 편집기와 rhwp를 바탕으로 합니다. 자세한 내용은 NOTICE.")
@@ -69,12 +68,12 @@ struct LibraryView: View {
                 ToolbarItemGroup(placement: .navigationBarTrailing) {
                     Button { settings = true } label: { Label("설정", systemImage: "gearshape") }
                     Button { picking = true } label: { Label("파일 열기", systemImage: "folder") }
-                    Button { session = Session(path: nil, imported: false) } label: { Label("새 문서", systemImage: "plus") }
+                    Button { session = Session(path: nil) } label: { Label("새 문서", systemImage: "plus") }
                 }
             }
             .fileImporter(isPresented: $picking, allowedContentTypes: [.item]) { result in
                 if case .success(let url) = result {
-                    if let s = library.importFile(url) { session = s } else { message = "문서를 가져오지 못했습니다" }
+                    if let s = library.openFile(url) { session = s } else { message = "문서를 가져오지 못했습니다" }
                 }
             }
             .alert("이름 바꾸기", isPresented: Binding(get: { renaming != nil }, set: { if !$0 { renaming = nil } })) {
@@ -86,7 +85,7 @@ struct LibraryView: View {
         }
         .sheet(isPresented: $settings) { SettingsView { settings = false; library.reload() } }
         .fullScreenCover(item: $session, onDismiss: { library.reload() }) { s in
-            HwpScreen(open: s.path, imported: s.imported) { session = nil }.ignoresSafeArea()
+            HwpScreen(open: s.path) { session = nil }.ignoresSafeArea()
         }
         .onAppear { library.reload() }
     }

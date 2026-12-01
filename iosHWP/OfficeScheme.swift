@@ -236,7 +236,7 @@ final class OfficeScheme: NSObject, WKURLSchemeHandler {
     // iCloud has not downloaded is asked for first (its placeholder is ".<name>.icloud")
     private func coordRead(_ url: URL) throws -> Data {
         let fm = FileManager.default
-        if Storage.coordinated {
+        if Storage.coordinated || ExternalFiles.shared.isExternal(url) {
             if !fm.fileExists(atPath: url.path) {
                 let ph = url.deletingLastPathComponent().appendingPathComponent("." + url.lastPathComponent + ".icloud")
                 if fm.fileExists(atPath: ph.path) { try? fm.startDownloadingUbiquitousItem(at: url) }
@@ -252,13 +252,24 @@ final class OfficeScheme: NSObject, WKURLSchemeHandler {
     }
 
     private func target(_ dir: String, _ rel: String) -> URL? {
-        Paths.join(dir == "support" ? Paths.support : Paths.documents, rel)
+        // a document kept at its original place
+        if dir != "support", rel.trimmingCharacters(in: CharacterSet(charactersIn: "/")).hasPrefix(ExternalFiles.prefix) { return ExternalFiles.shared.resolve(rel) }
+        return Paths.join(dir == "support" ? Paths.support : Paths.documents, rel)
     }
 
     private func write(_ data: Data, to file: URL) throws {
         // the original is saved first; if that fails the document is left untouched
         try Backup.beforeOverwrite(file) {
             FileManager.default.fileExists(atPath: file.path) ? try self.coordRead(file) : nil
+        }
+        if ExternalFiles.shared.isExternal(file) {
+            // in place, in the file's own format: only the file itself is within reach (not its folder), so no temp file beside it
+            var err: NSError?, inner: Error?
+            NSFileCoordinator().coordinate(writingItemAt: file, options: .forReplacing, error: &err) { u in
+                do { try data.write(to: u) } catch { inner = error }
+            }
+            if let e = err ?? (inner as NSError?) { throw e }
+            return
         }
         if Storage.coordinated {
             var err: NSError?, inner: Error?
@@ -292,11 +303,13 @@ final class OfficeScheme: NSObject, WKURLSchemeHandler {
                 try write(d, to: file)
                 return json([:])
             case "rename":
+                if ExternalFiles.shared.isExternal(file) { return fail("a document at its original place is renamed in the Files app") }
                 guard let to = target(dir, args["to"] as? String ?? "") else { return fail("Path escapes its folder") }
                 if fm.fileExists(atPath: to.path) { return fail("a file with that name already exists") }
                 try fm.moveItem(at: file, to: to)
                 return json([:])
             case "deleteFile":
+                if ExternalFiles.shared.isExternal(file) { return fail("a document at its original place is deleted in the Files app") }
                 try fm.removeItem(at: file)
                 return json([:])
             case "readdir":
@@ -346,16 +359,9 @@ final class OfficeScheme: NSObject, WKURLSchemeHandler {
         let docs = Paths.documents.standardizedFileURL.resolvingSymlinksInPath().path
         let p = url.standardizedFileURL.resolvingSymlinksInPath().path
         if p.hasPrefix(docs + "/") { return json(["name": String(p.dropFirst(docs.count + 1)), "copied": false]) }
-        // a file from elsewhere is copied into the folder of its kind
-        let scoped = url.startAccessingSecurityScopedResource(); defer { if scoped { url.stopAccessingSecurityScopedResource() } }
-        let ext = url.pathExtension, stem = url.deletingPathExtension().lastPathComponent
-        let folder = Paths.kindFolder(ext)
-        let kindDir = folder.map { Paths.documents.appendingPathComponent($0, isDirectory: true) } ?? Paths.documents
-        try? fm.createDirectory(at: kindDir, withIntermediateDirectories: true)
-        var dest = kindDir.appendingPathComponent(url.lastPathComponent), n = 2
-        while fm.fileExists(atPath: dest.path) { dest = kindDir.appendingPathComponent(ext.isEmpty ? "\(stem) \(n)" : "\(stem) \(n).\(ext)"); n += 1 }
-        do { try fm.copyItem(at: url, to: dest) } catch { return fail(error.localizedDescription) }
-        return json(["name": (folder.map { $0 + "/" } ?? "") + dest.lastPathComponent, "copied": true])
+        // a file from elsewhere stays where it is: opened and saved in place (no copy, no conversion)
+        guard let name = ExternalFiles.shared.register(url) else { return fail("cannot keep access to that file") }
+        return json(["name": name, "copied": false])
     }
 
     private func printPdf(_ method: String, _ args: [String: Any]) -> (Int, String, Data) {
