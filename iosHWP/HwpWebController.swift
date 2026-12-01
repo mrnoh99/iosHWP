@@ -146,9 +146,13 @@ final class HwpWebController: UIViewController, WKUIDelegate, WKNavigationDelega
         fire('mouseup',el,t,0,c.n);
         if(!cancelled&&!c.moved){
           fire('click',el,t,0,c.n);
-          if(c.n===2) fire('dblclick',el,t,0,2);
+          if(c.n===2){ fire('dblclick',el,t,0,2); if(window.__iosSelectWord) setTimeout(window.__iosSelectWord,60); }   // a double tap selects the word
           last={t:Date.now(),x:t.clientX,y:t.clientY,n:c.n>=3?0:c.n};
         } else { last={t:0,x:0,y:0,n:0}; }
+        setTimeout(function(){   // for 설정 › 진단: is something selected now?
+          try{ var n=window.__iosProbe?window.__iosProbe():-2;
+            window.webkit.messageHandlers.iosHWP.postMessage({action:'log',text:'Pencil 뗌: 끌기='+c.moved+(c.n>1?' 횟수 '+c.n:'')+' → 선택 글자수 '+n}) }catch(_){}
+        },200);
       }
       document.addEventListener('touchend',function(e){end(e,false)},{capture:true,passive:false});
       document.addEventListener('touchcancel',function(e){end(e,true)},{capture:true,passive:false});
@@ -219,6 +223,18 @@ final class HwpWebController: UIViewController, WKUIDelegate, WKNavigationDelega
         if(ed){ try{ ed.focus({preventScroll:true}) }catch(e){} return ed; }
         return ae||document.body;
       }
+      // keys for the editor (its word movement and selection are keyboard commands: on an iPad Option+Left/Right move by word, with
+      // Shift they select; Command+A selects all). The editor has no double-click word selection and no touch selection.
+      function keyNav(o){
+        var t=pickTarget();
+        ['keydown','keyup'].forEach(function(n){
+          t.dispatchEvent(new KeyboardEvent(n,{key:o.key,code:o.code||('Key'+o.key.toUpperCase()),altKey:!!o.alt,shiftKey:!!o.shift,ctrlKey:!!o.ctrl,metaKey:!!o.meta,bubbles:true,cancelable:true,composed:true}));
+        });
+      }
+      window.__iosSelectWord=function(){ keyNav({key:'ArrowLeft',code:'ArrowLeft',alt:true}); keyNav({key:'ArrowRight',code:'ArrowRight',alt:true,shift:true}); };
+      window.__iosSelectAll=function(){ keyNav({key:'a',code:'KeyA',meta:true}); };
+      // is something selected? the editor answers a copy event only when it is (the text is not kept anywhere): the length, or -1
+      window.__iosProbe=function(){ var dt=fakeData(), handled=fire('copy',dt,pickTarget()); return handled?(dt._store()['text/plain']||'').length:-1; };
       document.execCommand=function(cmd,ui,val){
         var name=String(cmd).toLowerCase(), target=(name==='paste'||name==='copy'||name==='cut')?pickTarget():(document.activeElement||document.body);
         if(name==='paste'){
@@ -249,9 +265,11 @@ final class HwpWebController: UIViewController, WKUIDelegate, WKNavigationDelega
       }
       function selectWordAt(x,y){
         var el=document.elementFromPoint(x,y); if(!el) return;
-        mouse('mousedown',el,x,y,1,1); mouse('mouseup',el,x,y,0,1); mouse('click',el,x,y,0,1);
-        mouse('mousedown',el,x,y,1,2); mouse('mouseup',el,x,y,0,2); mouse('click',el,x,y,0,2); mouse('dblclick',el,x,y,0,2);
-        log('길게 누름: 낱말 선택 '+tag(el)+' '+Math.round(x)+','+Math.round(y)+' 포커스 '+tag(document.activeElement)+' 편집 입력 '+(editorInput()?'있음':'없음'));
+        mouse('mousedown',el,x,y,1,1); mouse('mouseup',el,x,y,0,1);     // the caret goes where the finger is
+        setTimeout(function(){
+          if(window.__iosSelectWord) window.__iosSelectWord();            // then the word is selected with the editor's own keys
+          setTimeout(function(){ log('길게 누름: 낱말 선택 '+tag(el)+' '+Math.round(x)+','+Math.round(y)+' → 선택 글자수 '+window.__iosProbe()) },150);
+        },60);
       }
       function abs(x,y){ var w=window; try{ while(w!==w.top&&w.frameElement){ var r=w.frameElement.getBoundingClientRect(); x+=r.left; y+=r.top; w=w.parent } }catch(e){} return [x,y]; }
       document.addEventListener('touchstart',function(e){
@@ -316,7 +334,8 @@ final class HwpWebController: UIViewController, WKUIDelegate, WKNavigationDelega
         ]
         if hasText { actions.append(UIAction(title: "붙이기") { [weak self] _ in DiagLog.shared.add("메뉴: 붙이기"); self?.runInPage("document.execCommand('paste')") }) }
         actions.append(UIAction(title: "모두 선택") { [weak self] _ in
-            self?.runInPage("(function(){var t=document.activeElement||document.body;['keydown','keyup'].forEach(function(n){t.dispatchEvent(new KeyboardEvent(n,{key:'a',code:'KeyA',ctrlKey:true,metaKey:true,bubbles:true,cancelable:true}))})})()")
+            DiagLog.shared.add("메뉴: 모두 선택")
+            self?.runInPage("window.__iosSelectAll&&window.__iosSelectAll()")
         })
         return UIMenu(children: actions)
     }
