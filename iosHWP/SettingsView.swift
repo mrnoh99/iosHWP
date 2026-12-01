@@ -46,6 +46,11 @@ struct SettingsView: View {
                     NavigationLink("백업 보기 · 복원") { BackupsView() }
                 } header: { Text("백업") } footer: { Text("문서를 처음 저장하기 전에 원본이 자동으로 보관됩니다(최근 20개). 열려 있는 문서를 복원했다면 닫았다가 다시 여세요.") }
 
+                Section {
+                    let info = Bundle.main.infoDictionary
+                    LabeledContent("버전", value: "\(info?["CFBundleShortVersionString"] as? String ?? "1.0") (빌드 \(info?["CFBundleVersion"] as? String ?? "1"))")
+                } header: { Text("앱 정보") }
+
                 Section("받아쓰기") { Text("편집기 오른쪽 아래의 마이크 버튼을 누르고 말하면, 다시 눌렀을 때 커서 자리에 글이 들어갑니다. 처음에는 마이크와 음성 인식을 허용해 주세요.").font(.callout).foregroundStyle(.secondary) }
             }
             .navigationTitle("설정")
