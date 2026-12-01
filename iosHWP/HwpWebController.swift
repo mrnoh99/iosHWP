@@ -206,8 +206,21 @@ final class HwpWebController: UIViewController, WKUIDelegate, WKNavigationDelega
         Object.defineProperty(ev,'clipboardData',{value:dt});
         return !target.dispatchEvent(ev);   // true: the page handled it
       }
+      // the editor's hidden input (a textarea or a contenteditable, off screen): the copy / cut / paste events must reach it, and
+      // after a tap on the app's menu or a button the focus may be somewhere else
+      function editorInput(){
+        return document.querySelector('[aria-label="문서 편집 입력"]')||document.querySelector('textarea[style*="-9999px"]');
+      }
+      function editable(el){ return !!(el&&el.matches&&el.matches('textarea, input, [contenteditable]')); }
+      function pickTarget(){
+        var ae=document.activeElement;
+        if(editable(ae)) return ae;
+        var ed=editorInput();
+        if(ed){ try{ ed.focus({preventScroll:true}) }catch(e){} return ed; }
+        return ae||document.body;
+      }
       document.execCommand=function(cmd,ui,val){
-        var name=String(cmd).toLowerCase(), target=document.activeElement||document.body;
+        var name=String(cmd).toLowerCase(), target=(name==='paste'||name==='copy'||name==='cut')?pickTarget():(document.activeElement||document.body);
         if(name==='paste'){
           ask({action:'paste'}).then(function(r){
             var text=(r&&r.text)||'', html=(r&&r.html)||'', st={};
@@ -238,7 +251,7 @@ final class HwpWebController: UIViewController, WKUIDelegate, WKNavigationDelega
         var el=document.elementFromPoint(x,y); if(!el) return;
         mouse('mousedown',el,x,y,1,1); mouse('mouseup',el,x,y,0,1); mouse('click',el,x,y,0,1);
         mouse('mousedown',el,x,y,1,2); mouse('mouseup',el,x,y,0,2); mouse('click',el,x,y,0,2); mouse('dblclick',el,x,y,0,2);
-        log('길게 누름: 낱말 선택 '+tag(el)+' '+Math.round(x)+','+Math.round(y));
+        log('길게 누름: 낱말 선택 '+tag(el)+' '+Math.round(x)+','+Math.round(y)+' 포커스 '+tag(document.activeElement)+' 편집 입력 '+(editorInput()?'있음':'없음'));
       }
       function abs(x,y){ var w=window; try{ while(w!==w.top&&w.frameElement){ var r=w.frameElement.getBoundingClientRect(); x+=r.left; y+=r.top; w=w.parent } }catch(e){} return [x,y]; }
       document.addEventListener('touchstart',function(e){
@@ -267,6 +280,7 @@ final class HwpWebController: UIViewController, WKUIDelegate, WKNavigationDelega
             if let t = m["text"] as? String, !t.isEmpty { item["public.utf8-plain-text"] = t }
             if let h = m["html"] as? String, !h.isEmpty { item["public.html"] = h }
             if !item.isEmpty { UIPasteboard.general.setItems([item]) }
+            DiagLog.shared.add("클립보드에 씀: 글 \((m["text"] as? String)?.count ?? 0)자" + ((m["html"] as? String).map { $0.isEmpty ? "" : ", 서식 있음" } ?? ""))
             return
         }
         if (m["action"] as? String) == "editmenu" {
@@ -288,6 +302,7 @@ final class HwpWebController: UIViewController, WKUIDelegate, WKNavigationDelega
         let pb = UIPasteboard.general
         var out: [String: Any] = ["text": pb.string ?? ""]
         if let d = pb.data(forPasteboardType: "public.html"), let h = String(data: d, encoding: .utf8) { out["html"] = h }
+        DiagLog.shared.add("클립보드를 읽음: 글 \((out["text"] as? String)?.count ?? 0)자")
         replyHandler(out, nil)
     }
 
@@ -296,10 +311,10 @@ final class HwpWebController: UIViewController, WKUIDelegate, WKNavigationDelega
     func editMenuInteraction(_ interaction: UIEditMenuInteraction, menuFor configuration: UIEditMenuConfiguration, suggestedActions: [UIMenuElement]) -> UIMenu? {
         let hasText = UIPasteboard.general.hasStrings
         var actions: [UIMenuElement] = [
-            UIAction(title: "복사") { [weak self] _ in self?.runInPage("document.execCommand('copy')") },
-            UIAction(title: "잘라내기") { [weak self] _ in self?.runInPage("document.execCommand('cut')") },
+            UIAction(title: "복사") { [weak self] _ in DiagLog.shared.add("메뉴: 복사"); self?.runInPage("document.execCommand('copy')") },
+            UIAction(title: "잘라내기") { [weak self] _ in DiagLog.shared.add("메뉴: 잘라내기"); self?.runInPage("document.execCommand('cut')") },
         ]
-        if hasText { actions.append(UIAction(title: "붙이기") { [weak self] _ in self?.runInPage("document.execCommand('paste')") }) }
+        if hasText { actions.append(UIAction(title: "붙이기") { [weak self] _ in DiagLog.shared.add("메뉴: 붙이기"); self?.runInPage("document.execCommand('paste')") }) }
         actions.append(UIAction(title: "모두 선택") { [weak self] _ in
             self?.runInPage("(function(){var t=document.activeElement||document.body;['keydown','keyup'].forEach(function(n){t.dispatchEvent(new KeyboardEvent(n,{key:'a',code:'KeyA',ctrlKey:true,metaKey:true,bubbles:true,cancelable:true}))})})()")
         })
