@@ -271,6 +271,30 @@ final class HwpWebController: UIViewController, WKUIDelegate, WKNavigationDelega
         return ex?ex(cmd,ui,val):false;
       };
 
+      // 2b. the ribbon's 복사 / 잘라내기 / 붙이기 buttons run their command on a mouse press, which a tap on an iPad did not
+      //     reach (nothing of them came to 설정 › 진단). A tap on one of them is taken here and run on the same path as the app's menu;
+      //     the editor's own handlers for that tap are stopped, so nothing runs twice. A real mouse is left alone.
+      var rbNames={'edit:copy':'copy','edit:cut':'cut','edit:paste':'paste'}, rbDown=null, rbBlock=0;
+      function rbBtn(el){ return el&&el.closest?el.closest('[data-cmd="edit:copy"],[data-cmd="edit:cut"],[data-cmd="edit:paste"]'):null }
+      function touchLike(e){ return e.pointerType!=='mouse'||e.__iosPen===true }
+      window.addEventListener('pointerdown',function(e){
+        var b=rbBtn(e.target);
+        if(!b){ rbDown=null; return; }
+        log('리본 눌림: '+b.dataset.cmd+' ('+e.pointerType+(e.__iosPen?'/pen':'')+')'+(b.classList&&b.classList.contains('disabled')?' [비활성]':''));
+        rbDown=touchLike(e)?{b:b,x:e.clientX,y:e.clientY}:null;
+      },true);
+      window.addEventListener('pointerup',function(e){
+        var b=rbBtn(e.target); if(!b||!rbDown||rbDown.b!==b) return;
+        var moved=Math.abs(e.clientX-rbDown.x)>12||Math.abs(e.clientY-rbDown.y)>12; rbDown=null;
+        if(moved) return;
+        rbBlock=Date.now()+800;
+        var name=rbNames[b.dataset.cmd]; log('리본 '+name+' → 앱이 직접 실행');
+        document.execCommand(name);
+      },true);
+      ['mousedown','mouseup','click'].forEach(function(n){
+        window.addEventListener(n,function(e){ if(e.isTrusted&&Date.now()<rbBlock&&rbBtn(e.target)){ e.stopImmediatePropagation(); e.preventDefault(); } },true);
+      });
+
       // 3. a long press on the page: the editor has no touch selection, so the word under the finger is selected (the mouse's
       //    double click) and the app shows its copy / paste menu there (the system's callout does not come on a page it draws itself)
       var lp=null, sx=0, sy=0, lpFired=false;
