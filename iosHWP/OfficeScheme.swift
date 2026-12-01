@@ -119,9 +119,10 @@ final class OfficeScheme: NSObject, WKURLSchemeHandler {
     private func staticFile(_ rel: String) -> (Int, String, Data) {
         guard let root = Paths.bundleRoot else { return (404, "text/plain", Data("office suite not bundled".utf8)) }
         let r = rel.isEmpty || rel.hasSuffix("/") ? rel + "index.html" : rel
-        guard let u = Paths.join(root, r), let d = try? Data(contentsOf: u, options: .mappedIfSafe) else {
+        guard let u = Paths.join(root, r), var d = try? Data(contentsOf: u, options: .mappedIfSafe) else {
             return (404, "text/plain", Data("not found: \(r)".utf8))
         }
+        if r == "hwp/runtime.js" { d = BundlePatch.apply(d) }   // internet tools for the AI (InternetTools.swift)
         return (200, mime(u.pathExtension), d)
     }
 
@@ -182,6 +183,10 @@ final class OfficeScheme: NSObject, WKURLSchemeHandler {
         let args = ((try? JSONSerialization.jsonObject(with: body)) as? [String: Any]) ?? [:]
         switch plugin {
         case "AEFiles": return files(method, args)
+        case "AEHttp":
+            guard method == "fetch" else { return fail("unknown AEHttp method \(method)") }
+            guard let r = NetGuard.fetch(args) else { return json(["error": "the address cannot be fetched (internet tools are off, or not a public https address)"], status: 502) }
+            return (r.status, r.mime, r.body)
         case "AEShare": return share(args)
         case "AEPick": return pick()
         case "AEPrint": return printPdf(method, args)

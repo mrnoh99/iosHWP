@@ -26,6 +26,12 @@ enum AIStore {
         set { defaults.set(newValue, forKey: "ai.enabled") }
     }
 
+    /// the AI may search the web and read pages (off until the person turns it on; asked once per address)
+    static var internetTools: Bool {
+        get { defaults.bool(forKey: "ai.internetTools") }
+        set { defaults.set(newValue, forKey: "ai.internetTools") }
+    }
+
     static var provider: String {
         get { defaults.string(forKey: "ai.provider") ?? "gemini" }
         set { defaults.set(newValue, forKey: "ai.provider") }

@@ -10,6 +10,7 @@ struct SettingsView: View {
     @State private var message: String?
     @State private var pickingFolder = false
     @State private var aiOn = AIStore.enabled
+    @State private var webOn = AIStore.internetTools
 
     private var kind: String { (info["kind"] as? String) ?? "local" }
 
@@ -31,6 +32,7 @@ struct SettingsView: View {
 
                 Section {
                     Toggle("AI 사용", isOn: $aiOn).onChange(of: aiOn) { AIStore.enabled = $0; changed() }
+                    Toggle("AI의 인터넷 도구 사용", isOn: $webOn).disabled(!aiOn).onChange(of: webOn) { AIStore.internetTools = $0; changed() }
                     NavigationLink { AIConnectView() } label: {
                         VStack(alignment: .leading, spacing: 2) {
                             Text("AI 연결")
@@ -38,7 +40,7 @@ struct SettingsView: View {
                                 .font(.caption).foregroundStyle(.secondary)
                         }
                     }
-                } header: { Text("AI") } footer: { Text("AI는 처음에 꺼져 있습니다. 켜면 편집기에 AI 패널이 나타납니다. 키는 AI를 켰을 때만 편집기로 전달되고, 편집 중인 문서의 내용이 고른 서비스로 보내지기 전에는 서비스마다 한 번 확인을 묻습니다.") }
+                } header: { Text("AI") } footer: { Text("\"인터넷 도구\"를 켜면 AI가 웹을 검색하고 주소의 내용을 읽을 수 있습니다. 검색어와 읽는 주소가 인터넷으로 나가며, 주소는 열기 전에 확인을 묻습니다. AI는 처음에 꺼져 있습니다. 켜면 편집기에 AI 패널이 나타납니다. 키는 AI를 켰을 때만 편집기로 전달되고, 편집 중인 문서의 내용이 고른 서비스로 보내지기 전에는 서비스마다 한 번 확인을 묻습니다.") }
 
                 Section {
                     NavigationLink("백업 보기 · 복원") { BackupsView() }

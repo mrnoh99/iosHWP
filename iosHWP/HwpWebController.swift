@@ -39,7 +39,7 @@ final class HwpWebController: UIViewController, WKUIDelegate, WKNavigationDelega
         // the editor's own round ⌂ button (bottom left, over the AI panel's input): the home tab replaces it
         ucc.addUserScript(WKUserScript(source: "(function(){var s=document.createElement('style');s.textContent='#ae-home{display:none!important}';(document.head||document.documentElement).appendChild(s)})()", injectionTime: .atDocumentStart, forMainFrameOnly: true))
         // AI off by default, and a question before document content is sent to an AI service (AIGuard.swift)
-        ucc.addUserScript(WKUserScript(source: AIGuard.source(enabled: AIStore.enabled), injectionTime: .atDocumentStart, forMainFrameOnly: false))
+        ucc.addUserScript(WKUserScript(source: AIGuard.source(enabled: AIStore.enabled, internet: AIStore.internetTools), injectionTime: .atDocumentStart, forMainFrameOnly: false))
         cfg.userContentController = ucc
         cfg.setURLSchemeHandler(scheme, forURLScheme: "office")
         cfg.setURLSchemeHandler(scheme, forURLScheme: "genoffice-app")
@@ -60,6 +60,7 @@ final class HwpWebController: UIViewController, WKUIDelegate, WKNavigationDelega
             webView.trailingAnchor.constraint(equalTo: view.trailingAnchor),
             webView.bottomAnchor.constraint(equalTo: view.bottomAnchor),
         ])
+        webView.hideSystemInputBar()   // no 한/영 · ^ v · mic bar of the system: the app has its own mic
         buildMic()
         webView.load(URLRequest(url: url))
         NotificationCenter.default.addObserver(self, selector: #selector(aiChanged), name: .aiChanged, object: nil)
@@ -76,7 +77,7 @@ final class HwpWebController: UIViewController, WKUIDelegate, WKNavigationDelega
     }
 
     @objc private func aiChanged() {
-        webView.evaluateJavaScript("window.__iosAiEnabled&&window.__iosAiEnabled(\(AIStore.enabled));window.__aeAiRefresh&&window.__aeAiRefresh()", completionHandler: nil)
+        webView.evaluateJavaScript("window.__iosAiEnabled&&window.__iosAiEnabled(\(AIStore.enabled));window.__iosInternetTools=\(AIStore.internetTools);window.__aeAiRefresh&&window.__aeAiRefresh()", completionHandler: nil)
     }
     /// the documents moved: the editor reads its folders again
     /// the app goes to the background or is switched away: let the editor write pending edits now, and keep the
