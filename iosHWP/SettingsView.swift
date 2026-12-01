@@ -13,6 +13,7 @@ struct SettingsView: View {
     @State private var key = ""
     @State private var model = ""
     @State private var saved = false
+    @State private var aiOn = AIStore.enabled
 
     private var kind: String { (info["kind"] as? String) ?? "local" }
 
@@ -33,13 +34,14 @@ struct SettingsView: View {
                 } header: { Text("문서 저장 위치") } footer: { Text("위치를 바꾸면 열려 있는 편집기가 다시 열립니다.") }
 
                 Section {
+                    Toggle("AI 사용", isOn: $aiOn).onChange(of: aiOn) { AIStore.enabled = $0; changed() }
                     Picker("서비스", selection: $provider) { ForEach(AIProviders.all, id: \.id) { Text($0.name).tag($0.id) } }
                         .onChange(of: provider) { load($0) }
                     SecureField(AIStore.hasKey(provider) ? "저장된 키가 있습니다 (바꾸려면 새 키)" : "API 키", text: $key).textInputAutocapitalization(.never).autocorrectionDisabled()
                     TextField("모델 (비우면 기본)", text: $model).textInputAutocapitalization(.never).autocorrectionDisabled()
                     Button(saved ? "저장했습니다" : "저장") { saveAI() }
                     if AIStore.hasKey(provider) { Button("저장된 키 지우기", role: .destructive) { AIStore.setApiKey(provider, ""); key = ""; changed() } }
-                } header: { Text("AI 연결") } footer: { Text("키는 이 기기의 키체인에만 저장되고, 편집기가 AI 서비스를 부를 때만 쓰입니다. 문서 내용은 고른 서비스로 보내집니다.") }
+                } header: { Text("AI 연결") } footer: { Text("AI는 처음에 꺼져 있습니다. 켜면 편집기에 AI 패널이 나타납니다. 키는 이 기기의 키체인에만 저장되고, AI를 켰을 때만 편집기로 전달됩니다. 편집 중인 문서의 내용이 고른 서비스로 보내지기 전에는 서비스마다 한 번 확인을 묻습니다.") }
 
                 Section("받아쓰기") { Text("편집기 오른쪽 아래의 마이크 버튼을 누르고 말하면, 다시 눌렀을 때 커서 자리에 글이 들어갑니다. 처음에는 마이크와 음성 인식을 허용해 주세요.").font(.callout).foregroundStyle(.secondary) }
             }

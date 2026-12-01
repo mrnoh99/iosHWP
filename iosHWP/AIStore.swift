@@ -19,6 +19,13 @@ enum AIStore {
     private static let service = "iosHWP.ai"
     private static let defaults = UserDefaults.standard
 
+    /// AI is off until the person turns it on (the same default as ieumoffice's mobile app). While off, `export` gives
+    /// the page no key and the editor's AI panel is hidden (AIGuard).
+    static var enabled: Bool {
+        get { defaults.bool(forKey: "ai.enabled") }
+        set { defaults.set(newValue, forKey: "ai.enabled") }
+    }
+
     static var provider: String {
         get { defaults.string(forKey: "ai.provider") ?? "gemini" }
         set { defaults.set(newValue, forKey: "ai.provider") }
@@ -67,6 +74,7 @@ enum AIStore {
 
     /// AEAi.export: the keys and models as the editors' ai-settings.json wants them
     static func export() -> [String: Any] {
+        guard enabled else { return ["provider": "gemini", "providers": [String: Any]()] }
         var providers: [String: Any] = [:]
         for p in AIProviders.all {
             let key = apiKey(p.id), m = model(p.id)

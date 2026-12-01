@@ -36,6 +36,8 @@ final class HwpWebController: UIViewController, WKUIDelegate, WKNavigationDelega
         let ucc = WKUserContentController()
         ucc.add(self, name: "iosHWP")
         ucc.addUserScript(WKUserScript(source: "window.addEventListener('message',function(e){var d=e.data;if(d&&d.type==='ae-open-settings'){window.webkit.messageHandlers.iosHWP.postMessage({action:'settings'})}})", injectionTime: .atDocumentStart, forMainFrameOnly: true))
+        // AI off by default, and a question before document content is sent to an AI service (AIGuard.swift)
+        ucc.addUserScript(WKUserScript(source: AIGuard.source(enabled: AIStore.enabled), injectionTime: .atDocumentStart, forMainFrameOnly: false))
         cfg.userContentController = ucc
         cfg.setURLSchemeHandler(scheme, forURLScheme: "office")
         cfg.setURLSchemeHandler(scheme, forURLScheme: "genoffice-app")
@@ -71,7 +73,9 @@ final class HwpWebController: UIViewController, WKUIDelegate, WKNavigationDelega
         top().present(host, animated: true)
     }
 
-    @objc private func aiChanged() { webView.evaluateJavaScript("window.__aeAiRefresh && window.__aeAiRefresh()", completionHandler: nil) }
+    @objc private func aiChanged() {
+        webView.evaluateJavaScript("window.__iosAiEnabled&&window.__iosAiEnabled(\(AIStore.enabled));window.__aeAiRefresh&&window.__aeAiRefresh()", completionHandler: nil)
+    }
     /// the documents moved: the editor reads its folders again
     /// the app goes to the background or is switched away: let the editor write pending edits now, and keep the
     /// process alive a few seconds so the (asynchronous) save reaches the file.

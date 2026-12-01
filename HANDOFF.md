@@ -54,6 +54,8 @@ project.yml                  XcodeGen (iOS 16+, iPad 전용, 번들 id com.mrnoh
 
 **저장 위치(`Storage`).** Application Support/iosHWP 의 표식 파일 `.storage-location`(icloud|local|custom), `.storage-bookmark`(다른 폴더), `.icloud-documents`(지금 쓰는 경로). 시작할 때 `Storage.setup()`가 선택을 폴더로 바꿈. 선택한 적이 없고 iCloud가 있으면 iCloud로 한 번 옮김. 위치를 바꾸면 `.storageChanged` 알림 → 목록과 편집기(WKWebView.reload)가 다시 읽음.
 
+**문서에 AI 적용 (역할 분담).** AI 패널과 문서 도구(`ieum-agent` 플러그인, PC 한글 편집기의 skill)는 편집기 번들(`office/hwp`) 안에 있고 Swift로 다시 만들지 않는다(번들은 산출물). Swift는 이음오피스 모바일 앱의 네이티브 쪽 역할을 맡는다: `AIGuard.swift` — ① AI는 **기본 꺼짐**(설정의 "AI 사용" 스위치, `AIStore.enabled`). 꺼져 있으면 `AEAi.export`가 키를 주지 않고 AI 패널(`.ai-dock`, `button.ai-entry` 등)을 숨긴다. ② 페이지가 https 서비스로 본문 있는 요청(POST 등)을 처음 보낼 때 서비스마다 한 번 확인(JS `confirm` → 네이티브 알림), 취소하면 요청을 거절한다. 모든 프레임에 문서 시작 시 주입. 쓰기 전 백업(`Backup`)이 AI 편집 결과 저장의 안전망이다. 미확인: AI 패널이 export 키로 실제 호출하는지, 패널의 다른 진입점이 숨겨지는지, WKWebView에서 confirm이 fetch 스트리밍과 함께 동작하는지.
+
 ## 3. 알려진 위험 (실기기에서 먼저 볼 것, 위험한 순서)
 
 1. **사용자 지정 스킴의 POST 본문.** `WKURLSchemeTask.request.httpBody`는 `fetch`의 본문이 비어 올 수 있어 `httpBodyStream`도 읽도록 했지만(`OfficeScheme.body(of:)`) 실기기에서 검증 못 했습니다. 큰 문서를 저장해 파일이 온전한지 먼저 확인할 것. 도착하지 않으면 청크/쿼리 방식(`writeFileRaw` 대신)으로 바꿔야 합니다. (AllEditor의 Tauri/wry는 되는 것으로 확인됨 — 같은 WebKit 경로)
