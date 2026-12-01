@@ -325,6 +325,33 @@ final class HwpWebController: UIViewController, WKUIDelegate, WKNavigationDelega
         window.addEventListener(n,function(e){ if(e.isTrusted&&Date.now()<rbBlock&&rbBtn(e.target)){ e.stopImmediatePropagation(); e.preventDefault(); } },true);
       });
 
+      // 2c. any tap on the ribbon / toolbars / their menus: iOS does not always turn a tap into mouse events (it can take it for "the mouse
+      //     arriving", when the page reacts to that, and send no press), and these buttons take their command from a mouse press. If no
+      //     real mouse press came a moment after the finger was lifted, the press is sent from here (and the real one, if late, is stopped).
+      var fbBlock=0, gotMouse=false, tapRec=null;
+      function inChrome(el){ return !!(el&&el.closest&&el.closest('#menu-bar, #icon-toolbar, #style-bar, #ae-ribbon, .ae-sub-pop, .menu-dropdown')) }
+      function nativeField(el){ return !!(el&&el.closest&&el.closest('input, textarea, select, [contenteditable]')) }
+      window.addEventListener('mousedown',function(e){ if(e.isTrusted) gotMouse=true },true);
+      document.addEventListener('touchstart',function(e){
+        var t=e.changedTouches[0]; if(!t||e.touches.length>1){ tapRec=null; return; }
+        var at=document.elementFromPoint(t.clientX,t.clientY); gotMouse=false;
+        tapRec=(inChrome(at)&&!nativeField(at))?{x:t.clientX,y:t.clientY,t:Date.now(),el:at}:null;
+      },{capture:true,passive:true});
+      document.addEventListener('touchend',function(e){
+        var t=e.changedTouches[0], r=tapRec; tapRec=null;
+        if(!t||!r||Math.abs(t.clientX-r.x)>12||Math.abs(t.clientY-r.y)>12||Date.now()-r.t>600) return;
+        setTimeout(function(){
+          if(gotMouse||Date.now()<rbBlock) return;                      // iOS made its mouse press (or the copy / paste path ran)
+          var el=document.elementFromPoint(r.x,r.y)||r.el; if(!inChrome(el)||nativeField(el)) return;
+          fbBlock=Date.now()+800;
+          log('도구 모음 탭이 마우스 눌림이 되지 않아 앱이 대신 보냄: '+tag(el)+((el.dataset&&el.dataset.cmd)?' ['+el.dataset.cmd+']':''));
+          mouse('mousedown',el,r.x,r.y,1,1); mouse('mouseup',el,r.x,r.y,0,1); mouse('click',el,r.x,r.y,0,1);
+        },260);
+      },{capture:true,passive:true});
+      ['mousedown','mouseup','click'].forEach(function(n){
+        window.addEventListener(n,function(e){ if(e.isTrusted&&Date.now()<fbBlock&&inChrome(e.target)){ e.stopImmediatePropagation(); e.preventDefault(); } },true);
+      });
+
       // 3. a long press on the page: the editor has no touch selection, so the word under the finger is selected (the mouse's
       //    double click) and the app shows its copy / paste menu there (the system's callout does not come on a page it draws itself)
       var lp=null, sx=0, sy=0, lpFired=false;
