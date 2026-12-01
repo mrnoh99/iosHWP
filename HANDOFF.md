@@ -62,6 +62,8 @@ project.yml                  XcodeGen (iOS 16+, iPad 전용, 번들 id com.mrnoh
 
 **다른 문서로 만들기 (AI 패널의 칩).** 데스크톱 앱의 "Create another document" 창에 해당(그 창은 번들에 없음). iosHWP 방식: 칩 → `BundlePatch`가 넣은 처리기 `generate-editor:open-for-current-tab`이 `{action:"generate"}`를 Swift로 보냄 → `GenerateSheet`(지시 입력) → `Library.duplicate`가 현재 문서의 사본(`이름 사본.hwpx` 등)을 만들어 새 탭으로 열고, `HwpWebController`가 페이지 로드 뒤 AI 패널 입력창(`.ai-input-box textarea`)에 지시를 넣고 보내기 버튼(`.ai-send-btn`)을 누른다. 원본은 읽기만 한다. 저장하지 않은 새 문서, AI 꺼짐, 키 없음이면 안내만 한다. 입력·전송 타이밍(문서·AI 설정 로드 뒤)은 휴리스틱이라 실기기 확인 필요.
 
+**탭 이름 길게 눌러 파일 이름 바꾸기.** 탭 제목을 0.5초 이상 누르면 이름 입력창(`RootView.askRename`). 순서가 중요하다: ① 편집기를 `about:blank`로 보내 페이지가 자기 `pagehide` 처리기로 지금 내용을 (아직 제자리에 있는) 파일에 쓰게 하고(최선 노력) ② 1.5초 뒤 `Library.renameDocument`가 파일을 코디네이터로 옮기고(확장자·종류 유지) ③ 탭 경로를 새 이름으로 바꾸고 `HwpWebController.reopen`으로 새 경로를 연다. 실패하면 옛 경로로 다시 연다. 원래 위치에서 연 외부 파일은 그 폴더에 쓸 권한이 없어 거절하고 파일 앱 안내를 보인다. 저장하지 않은 새 문서도 거절. 미확인: ①의 저장이 페이지 이탈 중에 끝나는지(안 끝나면 저장하지 않은 변경이 사라진다 — 입력창 문구로 경고).
+
 ## 3. 알려진 위험 (실기기에서 먼저 볼 것, 위험한 순서)
 
 1. **사용자 지정 스킴의 POST 본문.** `WKURLSchemeTask.request.httpBody`는 `fetch`의 본문이 비어 올 수 있어 `httpBodyStream`도 읽도록 했지만(`OfficeScheme.body(of:)`) 실기기에서 검증 못 했습니다. 큰 문서를 저장해 파일이 온전한지 먼저 확인할 것. 도착하지 않으면 청크/쿼리 방식(`writeFileRaw` 대신)으로 바꿔야 합니다. (AllEditor의 Tauri/wry는 되는 것으로 확인됨 — 같은 WebKit 경로)

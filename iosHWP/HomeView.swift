@@ -18,6 +18,7 @@ struct BrandMark: View {
 struct TabBar: View {
     @ObservedObject var workspace: Workspace
     let onClose: (DocTab) -> Void
+    var onRename: (DocTab) -> Void = { _ in }
 
     var body: some View {
         ScrollView(.horizontal, showsIndicators: false) {
@@ -28,12 +29,15 @@ struct TabBar: View {
                 ForEach(workspace.tabs) { tab in
                     let on = workspace.selected == tab.id
                     HStack(spacing: 6) {
-                        Button { workspace.selected = tab.id } label: {
-                            HStack(spacing: 6) {
-                                Circle().fill(docColor(tab.ext)).frame(width: 8, height: 8)
-                                Text(tab.title).lineLimit(1).frame(maxWidth: 180, alignment: .leading)
-                            }
-                        }.buttonStyle(.plain)
+                        HStack(spacing: 6) {
+                            Circle().fill(docColor(tab.ext)).frame(width: 8, height: 8)
+                            Text(tab.title).lineLimit(1).frame(maxWidth: 180, alignment: .leading)
+                        }
+                        .contentShape(Rectangle())
+                        .onTapGesture { workspace.selected = tab.id }
+                        .onLongPressGesture(minimumDuration: 0.5) { onRename(tab) }   // long press: rename the file
+                        .accessibilityElement(children: .combine).accessibilityAddTraits(.isButton)
+                        .accessibilityHint("길게 누르면 파일 이름을 바꿉니다")
                         Button { onClose(tab) } label: { Image(systemName: "xmark").font(.caption.weight(.bold)) }.buttonStyle(.plain).foregroundStyle(.secondary)
                             .accessibilityLabel("탭 닫기")
                     }

@@ -4,7 +4,7 @@ import WebKit
 
 /// the HWP editor (office/hwp, a web app) full screen in a WKWebView
 final class HwpWebController: UIViewController, WKUIDelegate, WKNavigationDelegate, WKScriptMessageHandler, OfficeHostDelegate, UIDocumentPickerDelegate {
-    private let url: URL
+    private var url: URL
     private let scheme = OfficeScheme()
     private var webView: WKWebView!
     private var pickCompletion: ((URL?) -> Void)?
@@ -22,13 +22,15 @@ final class HwpWebController: UIViewController, WKUIDelegate, WKNavigationDelega
 
     /// `open`: the document's path as the editor names it ("/Documents/HWPX/문서.hwpx", or "/Documents/_ext/<id>/문서.hwp"
     /// for a file at its original place), nil for a new one. A .hwp is saved as .hwp, a .hwpx as .hwpx.
+    private static func makeURL(open: String?) -> URL {
+        var c = URLComponents(string: "office://localhost/hwp/index.html")!
+        if let open { c.queryItems = [URLQueryItem(name: "open", value: open)] }
+        return c.url!
+    }
+
     init(open: String?, prompt: String? = nil) {
         self.autoPrompt = prompt
-        var c = URLComponents(string: "office://localhost/hwp/index.html")!
-        var items: [URLQueryItem] = []
-        if let open { items.append(URLQueryItem(name: "open", value: open)) }
-        c.queryItems = items.isEmpty ? nil : items
-        self.url = c.url!
+        self.url = HwpWebController.makeURL(open: open)
         super.init(nibName: nil, bundle: nil)
         scheme.host = self
     }
@@ -124,6 +126,19 @@ final class HwpWebController: UIViewController, WKUIDelegate, WKNavigationDelega
 
     @objc private func storageChanged() { webView.reload() }
     func hostAiChanged() { aiChanged() }
+
+    // MARK: renaming the open document (the tab's long press)
+
+    /// leaves the editor page: its own pagehide handlers write what it has to the file (best effort) while the file is
+    /// still where it was
+    func detach() { webView.load(URLRequest(url: URL(string: "about:blank")!)) }
+
+    /// opens the (renamed) document in this editor again
+    func reopen(path: String) {
+        url = HwpWebController.makeURL(open: path)
+        promptSent = true
+        webView.load(URLRequest(url: url))
+    }
 
     // MARK: 받아쓰기
 
@@ -318,9 +333,11 @@ struct HwpScreen: UIViewControllerRepresentable {
     let open: String?
     var prompt: String? = nil
     var onGenerate: (() -> Void)? = nil
+    var tabID: UUID? = nil
     let onClose: () -> Void
     func makeUIViewController(context: Context) -> HwpWebController {
         let c = HwpWebController(open: open, prompt: prompt)
+        if let tabID { EditorHub.shared.register(tabID, c) }
         c.onClose = onClose
         c.onGenerate = onGenerate
         return c
@@ -331,4 +348,13 @@ struct HwpScreen: UIViewControllerRepresentable {
 extension Notification.Name {
     static let aiChanged = Notification.Name("iosHWP.aiChanged")
     static let storageChanged = Notification.Name("iosHWP.storageChanged")
+}
+
+/// the editor of each tab, so the app can ask one of them to leave its page or open another document
+final class EditorHub {
+    static let shared = EditorHub()
+    private struct Ref { weak var controller: HwpWebController? }
+    private var map: [UUID: Ref] = [:]
+    func register(_ id: UUID, _ c: HwpWebController) { map[id] = Ref(controller: c) }
+    func controller(for id: UUID) -> HwpWebController? { map[id]?.controller }
 }

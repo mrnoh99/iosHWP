@@ -99,6 +99,31 @@ final class Library: ObservableObject {
         reload()
     }
 
+    /// renames a document of the app's folder, keeping its type; returns the new path as the editor names it
+    func renameDocument(path: String, to name: String) throws -> String {
+        func fail(_ m: String) -> NSError { NSError(domain: "iosHWP", code: 3, userInfo: [NSLocalizedDescriptionKey: m]) }
+        let rel = String(path.dropFirst("/Documents/".count))
+        guard !rel.hasPrefix(ExternalFiles.prefix) else { throw fail("원래 위치의 파일은 파일 앱에서 이름을 바꾸세요. 이 앱은 그 폴더에 쓸 수 없습니다.") }
+        guard let from = Paths.join(Paths.documents, rel) else { throw fail("문서를 찾을 수 없습니다.") }
+        let ext = from.pathExtension
+        var clean = name.replacingOccurrences(of: "/", with: "-").replacingOccurrences(of: ":", with: "-").trimmingCharacters(in: .whitespacesAndNewlines)
+        if clean.lowercased().hasSuffix("." + ext.lowercased()) { clean = String(clean.dropLast(ext.count + 1)) }
+        while clean.hasPrefix(".") { clean.removeFirst() }
+        guard !clean.isEmpty else { throw fail("이름을 입력하세요.") }
+        let to = from.deletingLastPathComponent().appendingPathComponent(clean + "." + ext)
+        if to == from { return path }
+        guard !FileManager.default.fileExists(atPath: to.path) else { throw fail("같은 이름의 문서가 이미 있습니다.") }
+        var moveError: Error?
+        var coordError: NSError?
+        NSFileCoordinator().coordinate(writingItemAt: from, options: .forMoving, writingItemAt: to, options: .forReplacing, error: &coordError) { a, b in
+            do { try FileManager.default.moveItem(at: a, to: b) } catch { moveError = error }
+        }
+        if let e = coordError ?? moveError { throw e }
+        reload()
+        let dir = (path as NSString).deletingLastPathComponent
+        return dir + "/" + to.lastPathComponent
+    }
+
     func rename(_ item: DocItem, to name: String) {
         let clean = name.replacingOccurrences(of: "/", with: "-").trimmingCharacters(in: .whitespaces)
         guard !item.external, !clean.isEmpty, let from = Paths.join(Paths.documents, item.rel) else { return }

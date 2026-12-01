@@ -52,6 +52,12 @@ final class Workspace: ObservableObject {
         tabs.append(t); selected = t.id; save()
     }
 
+    /// the document of a tab got a new path (renamed)
+    func setPath(_ tab: DocTab, to path: String) {
+        guard let i = tabs.firstIndex(where: { $0.id == tab.id }) else { return }
+        tabs[i].path = path; tabs[i].title = DocTab.title(for: path); save()
+    }
+
     func isOpen(path: String) -> Bool { tabs.contains { $0.path == path } }
 
     func close(_ tab: DocTab) {
