@@ -7,7 +7,6 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
-		0467F8CD59CA676F26359FC4 /* GenerateSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = EFD052797B0BA6D923CE3AC1 /* GenerateSheet.swift */; };
 		04C6B6F1912C43C8D3B1D6A8 /* InternetTools.swift in Sources */ = {isa = PBXBuildFile; fileRef = 378B9D4108076412755BCADC /* InternetTools.swift */; };
 		24A0D13C59069F975233C328 /* HwpRecords.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2BC16CB72D80484BD570EBC1 /* HwpRecords.swift */; };
 		275266E45E7A67E8280F4AF9 /* AIGuard.swift in Sources */ = {isa = PBXBuildFile; fileRef = BA8C6783725543E53C66D706 /* AIGuard.swift */; };
@@ -59,7 +58,6 @@
 		D04B70943AEDA054EE2EC2B9 /* Storage.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Storage.swift; sourceTree = "<group>"; };
 		E0211926AD3EF72CFE540D45 /* SettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsView.swift; sourceTree = "<group>"; };
 		EBC31E42223251D5E879C197 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
-		EFD052797B0BA6D923CE3AC1 /* GenerateSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GenerateSheet.swift; sourceTree = "<group>"; };
 		FC0AC82098CB3C0480302A5A /* CompoundWriter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CompoundWriter.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
@@ -76,7 +74,6 @@
 				FC0AC82098CB3C0480302A5A /* CompoundWriter.swift */,
 				3A0B2A703073F97CC7A5A785 /* Dictation.swift */,
 				60E802186F3A3EE6E05F7316 /* ExternalFiles.swift */,
-				EFD052797B0BA6D923CE3AC1 /* GenerateSheet.swift */,
 				634062CB319C778F2D374B85 /* HomeView.swift */,
 				3D4BBEF79FABC10C02666B80 /* HwpContainer.swift */,
 				565F8A7BEC06DF7FABDCEBA1 /* HwpFixes.swift */,
@@ -189,7 +186,6 @@
 				D47DA13A6266F5DB48CC459F /* CompoundWriter.swift in Sources */,
 				9640E82BD0CE1D0352124ABD /* Dictation.swift in Sources */,
 				8E6A5C87382BCFB83915DC9D /* ExternalFiles.swift in Sources */,
-				0467F8CD59CA676F26359FC4 /* GenerateSheet.swift in Sources */,
 				9B1037784818A3D6DCD0651A /* HomeView.swift in Sources */,
 				3DC55DCA21E1A8D678535D51 /* HwpContainer.swift in Sources */,
 				BF496FEBADBDBF7DD5A7F6DF /* HwpFixes.swift in Sources */,
@@ -243,7 +239,7 @@
 				CLANG_WARN_UNREACHABLE_CODE = YES;
 				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
 				COPY_PHASE_STRIP = NO;
-				CURRENT_PROJECT_VERSION = 37;
+				CURRENT_PROJECT_VERSION = 42;
 				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
 				ENABLE_NS_ASSERTIONS = NO;
 				ENABLE_STRICT_OBJC_MSGSEND = YES;
@@ -337,7 +333,7 @@
 				CLANG_WARN_UNREACHABLE_CODE = YES;
 				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
 				COPY_PHASE_STRIP = NO;
-				CURRENT_PROJECT_VERSION = 37;
+				CURRENT_PROJECT_VERSION = 42;
 				DEBUG_INFORMATION_FORMAT = dwarf;
 				ENABLE_STRICT_OBJC_MSGSEND = YES;
 				ENABLE_TESTABILITY = YES;
