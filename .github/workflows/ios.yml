@@ -17,7 +17,8 @@ jobs:
       - name: Install XcodeGen
         run: brew install xcodegen
       - name: Build number = this run's number (rises with every run; project.yml itself is not committed)
-        run: perl -pi -e 's/CURRENT_PROJECT_VERSION: "\d+"/CURRENT_PROJECT_VERSION: "${{ github.run_number }}"/' project.yml
+        run: |
+          perl -pi -e 's/CURRENT_PROJECT_VERSION: "\d+"/CURRENT_PROJECT_VERSION: "${{ github.run_number }}"/' project.yml
       - name: Generate the Xcode project
         run: xcodegen generate
       - name: Build for the simulator (no signing)
