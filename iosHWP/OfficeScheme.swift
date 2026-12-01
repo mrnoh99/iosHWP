@@ -256,6 +256,10 @@ final class OfficeScheme: NSObject, WKURLSchemeHandler {
     }
 
     private func write(_ data: Data, to file: URL) throws {
+        // the original is saved first; if that fails the document is left untouched
+        try Backup.beforeOverwrite(file) {
+            FileManager.default.fileExists(atPath: file.path) ? try self.coordRead(file) : nil
+        }
         if Storage.coordinated {
             var err: NSError?, inner: Error?
             NSFileCoordinator().coordinate(writingItemAt: file, options: .forReplacing, error: &err) { u in
