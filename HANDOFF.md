@@ -1,33 +1,87 @@
-# iosHWP — 진행사항과 계획서
+# iosHWP — 인수인계 (다음 에이전트용)
 
-작성: 2026-12-01.
+작성: 2026-12-01. 이전 작업자(Claude)는 이 저장소에서 손을 뗐습니다. 이 문서가 전부입니다.
 
-## 0. 상태 (먼저 읽을 것)
+## 0. 한눈에
 
-- 이 저장소는 **AllEditor의 한글(HWP) 편집기**를 단독 iOS 앱으로 떼어 낸 첫 버전입니다. 코드는 한 번도 컴파일·실행되지 않았습니다 (이 개발 환경에는 Xcode가 없어 CI의 macOS 러너로만 컴파일을 확인합니다). 실제 iPad에서의 동작은 **전혀 확인하지 못했습니다.**
-- CI: `.github/workflows/ios.yml` (XcodeGen → xcodebuild 시뮬레이터 → main이면 생성된 `.xcodeproj`·`Info.plist` 커밋). 결과는 `gh api repos/mrnoh99/iosHWP/actions/runs` 로 확인.
-- `office/`(97 MB)는 AllEditor 저장소의 `office/hwp`, `office/wasm`, `office/ui-fonts`, `office/licenses` 를 그대로 복사한 것입니다 (AllEditor `scripts/build-web.mjs`가 만든 산출물, 이음오피스 @ c2013b5f). 갱신하려면 AllEditor를 다시 빌드해 같은 폴더를 복사하세요.
+| 항목 | 상태 |
+|---|---|
+| 앱 | AllEditor의 **한글(HWP/HWPX) 편집기**를 단독 iOS 앱으로 분리. Swift 호스트(WKWebView) + AllEditor가 만든 웹 번들(`office/`) |
+| 컴파일 | **CI 통과** (`e52094b`, macOS 러너 xcodebuild 시뮬레이터, 서명 없음). `iosHWP.xcodeproj`·`Info.plist`·`iosHWP.entitlements`는 CI가 만들어 main에 커밋(`38dc41b`) |
+| 실행 | **한 번도 실행하지 못했습니다.** 이 개발 환경(Linux)에는 Xcode도 iPad도 없었습니다. 아래 기능은 전부 "컴파일됨, 동작 미확인" |
+| 사용자가 할 일 | Mac에서 clone → `open iosHWP/iosHWP.xcodeproj` → Signing의 Team 선택 → iPad 실행 → 결과를 이 문서 §6에 기록 |
+| 크레딧 | "Developed by JaiSung NOH MD 2026" + 이음오피스(박준일)·GenOffice(Mainfunc)·rhwp 표기: `NOTICE`, 목록 화면 아래. 지우지 말 것 |
 
-## 1. 동작 방식
+## 1. 구조
 
-1. 목록(SwiftUI)에서 문서를 고르면 `HwpWebController`가 WKWebView에 `office://localhost/hwp/index.html?open=/Documents/<폴더>/<이름>[&import=1]` 을 로드합니다. 새 문서는 `open` 없이.
-2. 웹 앱은 `location.protocol === 'office:'` 이면 "기기 호출" 모드(AllEditor `shim/runtime/native-files.ts`)가 되어, 파일을 `POST /__ae/AEFiles/*` 로 읽고 씁니다. 그 호출은 `OfficeScheme`가 앱의 Documents 폴더로 처리합니다 (`HWP/`, `HWPX/` 폴더, 파일 앱에 보임).
-3. `.hwp`를 밖에서 가져오면 `HWP/`에 복사하고 `import=1`로 엽니다: 편집기가 **.hwpx로 변환해 저장**합니다 (.hwp를 정확히 쓸 수 없기 때문 — AllEditor와 같은 정책, 설정으로 .hwp 그대로 저장도 가능).
-4. 편집기의 ⌂ 버튼(`../index.html`로 이동)은 `HwpWebController`가 가로채 목록으로 돌아갑니다.
+```
+office/                      AllEditor 산출물 복사본 (97 MB): hwp/ (편집기+rhwp 엔진 wasm), wasm/, ui-fonts/, licenses/
+iosHWP/
+  iosHWPApp.swift            @main, 목록 화면(SwiftUI), 열기/새 문서/이름 바꾸기/지우기, 설정 시트, "iosHWP로 열기"
+  Library.swift              목록: 문서 폴더의 .hwp/.hwpx (iCloud 미다운로드 파일 포함), 가져오기(복사)
+  HwpWebController.swift     WKWebView + alert/confirm/prompt, 공유·파일선택·인쇄, 마이크 버튼, 설정 열기, 편집기 ⌂ → 목록
+  OfficeScheme.swift         office:// 와 genoffice-app:// 스킴 핸들러 = 웹이 쓰는 "기기 호출" (아래 §2)
+  Storage.swift              문서 저장 위치: iCloud Drive / 이 기기 / 다른 폴더
+  AIStore.swift              AI 설정(키체인) + 웹에 줄 ai-settings
+  Dictation.swift            Apple 음성 인식
+  SettingsView.swift         설정 화면: 저장 위치, AI, 받아쓰기 안내
+project.yml                  XcodeGen (iOS 16+, iPhone+iPad, 번들 id com.mrnoh99.ioshwp, iCloud 컨테이너 iCloud.com.mrnoh99.ioshwp)
+.github/workflows/ios.yml    CI (macos-latest; macos-14는 이 계정에서 지원 안 됨)
+```
 
-## 2. 다음 할 일
+## 2. 동작 방식 (꼭 이해할 것)
 
-1. **CI 통과** → `.xcodeproj`가 main에 올라왔는지 확인 → README대로 clone/open/build 해 보기.
-2. **실기기 점검** (사용자): 새 문서 → 글 입력 → 저장 → 파일 앱에서 보이는지, .hwp/.hwpx 열기, 한글 입력(IME), 서식, 표, 이미지, 인쇄, 공유, 앱 전환 후 복귀, 큰 문서. 오류는 `설정 › 진단 정보`가 아니라 이 앱에는 없으므로 Safari 웹 인스펙터(`isInspectable`)로 콘솔을 볼 것.
-3. **들어 있는 기능 (2026-12-01 추가, 모두 실기기 미확인)**:
-   - AI: `AIStore.swift` — 키는 키체인, 서비스·모델은 UserDefaults. 웹은 `AEAi.export`로 받아 `ai-settings.json`(메모리)을 만들고 AI 서비스를 웹 뷰에서 직접 부름. 설정 화면(`SettingsView`)에서 입력. 편집기의 "AI 설정" 링크(`ae-open-settings`)도 이 화면을 엶.
-   - 받아쓰기: `Dictation.swift` + 편집기 오른쪽 아래 마이크 버튼(`HwpWebController`). 말하고 다시 누르면 `ae-dictation-insert` 메시지로 커서 자리에 글이 들어감.
-   - 문서 저장 위치: `Storage.swift` — iCloud Drive(컨테이너 `iCloud.com.mrnoh99.ioshwp`, 파일 앱에 'iosHWP') / 이 기기 / 다른 폴더(북마크). 기본은 iCloud가 있으면 iCloud. iCloud·폴더는 파일 코디네이터로 읽고 쓰며, 내려받지 않은 파일(`.이름.icloud`)은 이름으로 보이고 열 때 내려받음. **기기에서 iCloud를 쓰려면 Xcode에서 유료 개발자 계정 Team을 고르고 iCloud(CloudDocuments) capability가 붙어야 함** (`iosHWP.entitlements`는 CI가 만듦).
-4. 여전히 없는 것: 사용자 설정 중 AI 외 항목, 진단 정보 화면, PDF 렌더(`AEPdf`)
-5. 요청 본문: 사용자 지정 스킴의 `POST` 본문(`httpBody` 또는 `httpBodyStream`)이 실기기에서 모두 도착하는지 확인(큰 문서를 저장해 보기). 도착하지 않으면 `writeFileRaw` 대신 쿼리/청크 방식으로 바꿔야 함.
-6. 앱 아이콘 교체, 이름·번들 id·서명 정리.
+**웹 앱이 기기와 말하는 법.** 편집기는 웹 앱입니다. 페이지가 `office://` 스킴에서 로드되면(`location.protocol === 'office:'`) 웹 쪽 shim(AllEditor `shim/runtime/native-files.ts`)이 "기기 모드"가 되어, 파일·AI·저장 위치 등을 `POST office://localhost/__ae/<plugin>/<method>` (JSON, 또는 `AEFiles/readFileRaw|writeFileRaw|appendFileRaw` 로 날 바이트)로 요청합니다. `OfficeScheme`가 그 요청에 답합니다. 원본(참고 구현): AllEditor `ieumoffice-ios/apps/mobile/src-tauri/src/office.rs` (Rust, 40 KB) + `…/ios/Sources/AllEditorOfficePlugin.swift`.
 
-## 3. 규칙
+| plugin.method | 하는 일 |
+|---|---|
+| `AEFiles.readFile/writeFile/rename/deleteFile/readdir` (+ `…Raw`) | 문서 폴더(`dir=documents`) 또는 앱 지원 폴더(`dir=support`)의 파일. iCloud·선택 폴더면 파일 코디네이터로 읽고 쓰고, 내려받지 않은 파일(`.이름.icloud`)은 이름으로 보이며 열 때 내려받음. 쓰기는 `.ae-tmp`에 쓴 뒤 교체 |
+| `AEShare.share` | 공유 시트 |
+| `AEPick.open` | 파일 선택 → 문서 폴더 밖이면 종류 폴더(`HWP/`, `HWPX/`)로 복사하고 이름 반환 |
+| `AEPrint.printPdf` | 시스템 인쇄 창 |
+| `AEApp.version/ping/openUrl` | |
+| `AEAi.get/set/export` | AI 설정. `export`가 `{provider, providers:{id:{apiKey,model}}}` 를 주면 웹이 메모리에서 `ai-settings.json`을 만들고 **편집기가 AI 서비스를 웹 뷰에서 직접 호출** (키가 웹 뷰로 넘어감 — AllEditor와 같은 방식) |
+| `AEStorage.info/set` | 저장 위치 정보·변경 (`kind`: icloud/local/custom, `copy`) |
+| `AEDictation.*` | 빈 응답. 받아쓰기는 앱의 마이크 버튼이 직접 함 |
 
-- 답변·커밋 설명은 한국어. 실기기에서 확인하지 않은 것을 "된다"고 쓰지 말 것 — 컴파일(CI)과 동작(실기기)을 구분해 보고.
-- 크레딧: "Developed by JaiSung NOH MD 2026", 이음오피스(박준일)·GenOffice(Mainfunc)·rhwp 표기는 `NOTICE`와 목록 화면 아래에 있음. 지우지 말 것.
+**문서 경로.** 웹은 문서를 `/Documents/<폴더>/<이름>` 으로 부르고, 호스트는 그것을 "현재 문서 폴더"(`Storage.documents`) 아래 `<폴더>/<이름>` 으로 풉니다. `.hwp`는 `HWP/`, `.hwpx`는 `HWPX/`. 편집기 열기 URL: `office://localhost/hwp/index.html?open=/Documents/HWPX/문서.hwpx` (+ `&import=1` : 밖에서 가져온 .hwp 복사본 → 편집기가 **.hwpx로 변환해 저장**. .hwp를 정확히 쓸 수 없어서이며 AllEditor와 같은 정책).
+
+**받아쓰기.** 마이크 버튼 → `AEDictation`(음성 인식) → 끝나면 `window.postMessage({type:'ae-dictation-insert', text}, '*')` → 웹의 `dictation-insert.ts`가 포커스된 입력 칸(없으면 마지막 칸)에 글자를 넣음.
+
+**설정 열기.** 편집기의 "AI 설정" 링크는 부모 창에 `ae-open-settings` 를 보냅니다(여기선 부모가 자기 자신). 주입한 스크립트가 그 메시지를 받아 네이티브 설정 화면을 엽니다(`WKScriptMessageHandler` "iosHWP").
+
+**저장 위치(`Storage`).** Application Support/iosHWP 의 표식 파일 `.storage-location`(icloud|local|custom), `.storage-bookmark`(다른 폴더), `.icloud-documents`(지금 쓰는 경로). 시작할 때 `Storage.setup()`가 선택을 폴더로 바꿈. 선택한 적이 없고 iCloud가 있으면 iCloud로 한 번 옮김. 위치를 바꾸면 `.storageChanged` 알림 → 목록과 편집기(WKWebView.reload)가 다시 읽음.
+
+## 3. 알려진 위험 (실기기에서 먼저 볼 것, 위험한 순서)
+
+1. **사용자 지정 스킴의 POST 본문.** `WKURLSchemeTask.request.httpBody`는 `fetch`의 본문이 비어 올 수 있어 `httpBodyStream`도 읽도록 했지만(`OfficeScheme.body(of:)`) 실기기에서 검증 못 했습니다. 큰 문서를 저장해 파일이 온전한지 먼저 확인할 것. 도착하지 않으면 청크/쿼리 방식(`writeFileRaw` 대신)으로 바꿔야 합니다. (AllEditor의 Tauri/wry는 되는 것으로 확인됨 — 같은 WebKit 경로)
+2. **편집기가 아예 안 뜨거나 하얀 화면.** 가능한 원인: 번들 경로(`Bundle.main/office`)가 폴더 참조로 안 들어감(`project.yml`의 `type: folder`), 웹 번들이 기대하는 다른 경로 요청(404), 콘텐츠 보안 정책, wasm MIME. Mac Safari › 개발자용 › (기기) 웹 인스펙터로 콘솔·네트워크를 볼 것 (`isInspectable` 켜 둠, iOS 16.4+). 404는 `OfficeScheme.staticFile`이 `not found: <경로>`로 답함.
+3. **iCloud.** 무료 개인 개발자 계정은 iCloud 컨테이너를 못 씀 → `iosHWP.entitlements`가 서명에서 거절될 수 있음(그 경우 entitlements 줄을 빼고 이 기기 모드만). 유료 계정이면 Xcode가 컨테이너 `iCloud.com.mrnoh99.ioshwp`를 자동 등록. 시뮬레이터에서는 iCloud가 안 되고 이 기기 폴더로 동작해야 정상.
+4. **받아쓰기.** 마이크·음성 인식 권한 문구는 Info.plist에 있음. 한국어 인식 가능 여부는 기기 설정에 따름.
+5. **AI.** 키체인 저장 → 웹이 `export`로 받음. 편집기의 AI 패널이 키를 읽어 서비스를 부르는지는 미확인. CORS는 웹 뷰 정책에 달려 있음(AllEditor 앱에서는 됨).
+6. **IME.** 한글 입력(조합 중 글자)이 편집기(웹 뷰 안 `rhwp-studio`)에서 정상인지 — AllEditor iPad 앱에서는 사용 중이라 같을 것으로 예상.
+
+## 4. 이 앱에 **없는** 것 (AllEditor에는 있음)
+
+PDF 렌더(`AEPdf`), 홈/탭/설정 웹 화면 전체(대신 네이티브 목록·설정), 진단 정보 화면, 문서 위치 외 설정(작성자, 테마, 언어 …), 프린터 IP 직접 인쇄(`directPrint`), "iosHWP로 열기"는 `.hwp/.hwpx`만, 문서 종류 변환(워드 등)·다른 편집기 전부. 필요하면 AllEditor의 같은 이름 파일을 참고해 옮길 것.
+
+## 5. 다음 할 일 (우선순위)
+
+1. 사용자가 실기기에서 §3을 확인하고 §6에 결과를 적는다. 실패가 나오면 위험 순서대로 원인을 좁힌다.
+2. 앱 아이콘 교체(지금은 임시 그림), 앱 이름·번들 id·Team·버전 정리, 개인정보 설명.
+3. 편집기 ⌂ 말고도 앱 전환·종료 때 저장이 되는지(웹의 `pagehide`/`visibilitychange` 저장 핸들러에 의존) 확인하고, 필요하면 `sceneWillResignActive`에서 `evaluateJavaScript("window.__aeFlush && __aeFlush()")` 호출.
+4. 목록 화면 다듬기(폴더별 보기, 검색, 최근 순서 등), 새 문서 만들기 흐름 점검.
+5. 웹 번들 갱신: AllEditor를 받아 `node scripts/build-web.mjs` 로 빌드한 뒤 AllEditor의 `office/hwp`, `office/wasm`, `office/ui-fonts`, `office/licenses` 를 이 저장소의 `office/` 에 덮어쓴다 (이음오피스 @ c2013b5fddde6c0fb5591a2a37729618a23074b1). 큰 파일이 많아 커밋이 커짐(가장 큰 것 28 MB wasm — GitHub 100 MB 제한 이하).
+6. 정리: AllEditor와 갈라진 사본이므로, 편집기 동작(저장 정책, 변환)을 고치려면 AllEditor의 `shim/runtime/*` 를 고쳐 다시 빌드하는 것이 원칙(여기 `office/`는 산출물이므로 직접 고치지 말 것).
+
+## 6. 실기기 결과 기록 (여기에 이어서 적는다)
+
+- (비어 있음)
+
+## 7. 작업 규칙·환경 메모
+
+- 답변·커밋 설명은 한국어. **컴파일(CI)과 동작(실기기)을 구분해 보고**하고, 확인하지 않은 것을 "된다"고 쓰지 말 것.
+- CI: `.github/workflows/ios.yml` — push마다 XcodeGen → xcodebuild(시뮬레이터) → main이면 생성물 커밋(봇). `.md`만 바꾼 push는 CI를 돌리지 않음. 결과 확인: `gh api repos/mrnoh99/iosHWP/actions/runs`. 실패 로그는 `…/actions/jobs/<id>/logs` 에서 `error:` 검색.
+- 커밋 작성자는 `noreply@anthropic.com` / `Claude`, 꼬리말 `Co-Authored-By: …` `Claude-Session: …`.
+- GitHub는 `gh api`(REST)만 됨. PR은 사용자가 요청하기 전에는 만들지 말 것.
+- 이 개발 환경에는 Xcode/swiftc가 없어 Swift는 CI로만 컴파일됩니다. 한 번에 고칠 수 있는 오류는 모아서 고치고, CI 한 번이 약 3~5분.
