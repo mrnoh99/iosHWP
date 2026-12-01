@@ -1,0 +1,68 @@
+name: iosHWP
+options:
+  bundleIdPrefix: com.mrnoh99
+  deploymentTarget:
+    iOS: "16.0"
+  createIntermediateGroups: true
+settings:
+  base:
+    SWIFT_VERSION: "5.9"
+    MARKETING_VERSION: "1.0.0"
+    CURRENT_PROJECT_VERSION: "1"
+    TARGETED_DEVICE_FAMILY: "1,2"
+    ENABLE_USER_SCRIPT_SANDBOXING: NO
+targets:
+  iosHWP:
+    type: application
+    platform: iOS
+    sources:
+      - path: iosHWP
+      - path: office
+        type: folder
+        buildPhase: resources
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.mrnoh99.ioshwp
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+    info:
+      path: iosHWP/Info.plist
+      properties:
+        CFBundleDisplayName: iosHWP
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        UILaunchScreen: {}
+        UIApplicationSceneManifest:
+          UIApplicationSupportsMultipleScenes: false
+        UISupportedInterfaceOrientations:
+          - UIInterfaceOrientationPortrait
+          - UIInterfaceOrientationLandscapeLeft
+          - UIInterfaceOrientationLandscapeRight
+        UISupportedInterfaceOrientations~ipad:
+          - UIInterfaceOrientationPortrait
+          - UIInterfaceOrientationPortraitUpsideDown
+          - UIInterfaceOrientationLandscapeLeft
+          - UIInterfaceOrientationLandscapeRight
+        UIFileSharingEnabled: true
+        LSSupportsOpeningDocumentsInPlace: true
+        NSMicrophoneUsageDescription: 받아쓰기에 마이크를 사용합니다.
+        UTImportedTypeDeclarations:
+          - UTTypeIdentifier: com.mrnoh99.ioshwp.hwp
+            UTTypeDescription: HWP 문서
+            UTTypeConformsTo: [public.data, public.content]
+            UTTypeTagSpecification:
+              public.filename-extension: [hwp]
+          - UTTypeIdentifier: com.mrnoh99.ioshwp.hwpx
+            UTTypeDescription: HWPX 문서
+            UTTypeConformsTo: [public.data, public.content]
+            UTTypeTagSpecification:
+              public.filename-extension: [hwpx]
+        CFBundleDocumentTypes:
+          - CFBundleTypeName: HWP 문서
+            CFBundleTypeRole: Editor
+            LSHandlerRank: Owner
+            LSItemContentTypes: [com.mrnoh99.ioshwp.hwp, com.mrnoh99.ioshwp.hwpx]
+schemes:
+  iosHWP:
+    build:
+      targets:
+        iosHWP: all

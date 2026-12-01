@@ -1,0 +1,12 @@
+iosHWP
+Developed by JaiSung NOH MD, 2026.
+
+This app is a small iOS host around the HWP editor of 이음오피스 (IeumOffice) by 박준일 (Jun-il Park),
+https://github.com/pblsketch/ieumoffice, licensed under the Apache License 2.0 (see LICENSE),
+which is itself based on GenOffice (https://github.com/genspark-ai/genoffice) by Genspark AI / Mainfunc, Inc.,
+licensed under the Apache License 2.0.
+
+The editor in office/hwp is the AllEditor build (https://github.com/mrnoh99/AllEditor, scripts/build-web.mjs) of
+이음오피스 @ c2013b5fddde6c0fb5591a2a37729618a23074b1: the web app, a shim that runs its desktop code in a web view,
+and rhwp (https://github.com/edwardkim/rhwp, MIT) as its HWP engine. Their licenses are in office/licenses.
+Bundled UI font: Pretendard (SIL Open Font License 1.1, office/ui-fonts/Pretendard-OFL.txt).
