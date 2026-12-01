@@ -12,6 +12,7 @@
 		67C6795E400BD7C0E67F5EE3 /* iosHWPApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB92766659F7D7F5DC34CCBC /* iosHWPApp.swift */; };
 		7180218E812A0E7EF4048305 /* HwpWebController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2739B4D7C26A041016E1430C /* HwpWebController.swift */; };
 		7559C7362FBACB0DFF22F95F /* office in Resources */ = {isa = PBXBuildFile; fileRef = B117A2E02645B0631AC9B507 /* office */; };
+		94A4E30DAE82CFCECB354E5A /* Backup.swift in Sources */ = {isa = PBXBuildFile; fileRef = A2116D94304B10563B3EC3BD /* Backup.swift */; };
 		9640E82BD0CE1D0352124ABD /* Dictation.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3A0B2A703073F97CC7A5A785 /* Dictation.swift */; };
 		998DC86A4A248CAB9D9B969A /* Library.swift in Sources */ = {isa = PBXBuildFile; fileRef = 03ED695D52B8018D09FC9A65 /* Library.swift */; };
 		9F392BEAF0407F7E601C8283 /* SettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = E0211926AD3EF72CFE540D45 /* SettingsView.swift */; };
@@ -26,6 +27,7 @@
 		3ED9724A3BEA325D3825A204 /* OfficeScheme.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OfficeScheme.swift; sourceTree = "<group>"; };
 		42399AF1976AE70CA1C3AC9E /* AIStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AIStore.swift; sourceTree = "<group>"; };
 		8F972279CECFEB6EA28F24E7 /* iosHWP.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = iosHWP.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		A2116D94304B10563B3EC3BD /* Backup.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Backup.swift; sourceTree = "<group>"; };
 		B117A2E02645B0631AC9B507 /* office */ = {isa = PBXFileReference; lastKnownFileType = folder; path = office; sourceTree = SOURCE_ROOT; };
 		B1D2509B164D0C73CE768393 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		BB92766659F7D7F5DC34CCBC /* iosHWPApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = iosHWPApp.swift; sourceTree = "<group>"; };
@@ -41,6 +43,7 @@
 			children = (
 				42399AF1976AE70CA1C3AC9E /* AIStore.swift */,
 				B1D2509B164D0C73CE768393 /* Assets.xcassets */,
+				A2116D94304B10563B3EC3BD /* Backup.swift */,
 				3A0B2A703073F97CC7A5A785 /* Dictation.swift */,
 				2739B4D7C26A041016E1430C /* HwpWebController.swift */,
 				EBC31E42223251D5E879C197 /* Info.plist */,
@@ -140,6 +143,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				B2906B99BFA841041BB5843B /* AIStore.swift in Sources */,
+				94A4E30DAE82CFCECB354E5A /* Backup.swift in Sources */,
 				9640E82BD0CE1D0352124ABD /* Dictation.swift in Sources */,
 				7180218E812A0E7EF4048305 /* HwpWebController.swift in Sources */,
 				998DC86A4A248CAB9D9B969A /* Library.swift in Sources */,
