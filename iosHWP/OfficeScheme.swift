@@ -107,7 +107,8 @@ final class OfficeScheme: NSObject, WKURLSchemeHandler {
         var out = Data()
         let buf = UnsafeMutablePointer<UInt8>.allocate(capacity: 65536)
         defer { buf.deallocate() }
-        while s.hasBytesAvailable {
+        // read to the end (hasBytesAvailable can be false between chunks of a large body)
+        while true {
             let n = s.read(buf, maxLength: 65536)
             if n <= 0 { break }
             out.append(buf, count: n)

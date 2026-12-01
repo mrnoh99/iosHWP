@@ -61,6 +61,8 @@ final class HwpWebController: UIViewController, WKUIDelegate, WKNavigationDelega
         webView.load(URLRequest(url: url))
         NotificationCenter.default.addObserver(self, selector: #selector(aiChanged), name: .aiChanged, object: nil)
         NotificationCenter.default.addObserver(self, selector: #selector(storageChanged), name: .storageChanged, object: nil)
+        NotificationCenter.default.addObserver(self, selector: #selector(leavingApp), name: UIApplication.willResignActiveNotification, object: nil)
+        NotificationCenter.default.addObserver(self, selector: #selector(leavingApp), name: UIApplication.didEnterBackgroundNotification, object: nil)
         // the app going to the background: the editor saves what is open (its own pagehide / visibility handlers)
     }
 
@@ -72,6 +74,19 @@ final class HwpWebController: UIViewController, WKUIDelegate, WKNavigationDelega
 
     @objc private func aiChanged() { webView.evaluateJavaScript("window.__aeAiRefresh && window.__aeAiRefresh()", completionHandler: nil) }
     /// the documents moved: the editor reads its folders again
+    /// the app goes to the background or is switched away: let the editor write pending edits now, and keep the
+    /// process alive a few seconds so the (asynchronous) save reaches the file.
+    @objc private func leavingApp() {
+        var task = UIBackgroundTaskIdentifier.invalid
+        task = UIApplication.shared.beginBackgroundTask(withName: "iosHWP.save") {
+            UIApplication.shared.endBackgroundTask(task); task = .invalid
+        }
+        webView.evaluateJavaScript("window.__aeFlush&&window.__aeFlush();window.__aeFlushInk&&window.__aeFlushInk();0", completionHandler: nil)
+        DispatchQueue.main.asyncAfter(deadline: .now() + 8) {
+            if task != .invalid { UIApplication.shared.endBackgroundTask(task); task = .invalid }
+        }
+    }
+
     @objc private func storageChanged() { webView.reload() }
     func hostAiChanged() { aiChanged() }
 
