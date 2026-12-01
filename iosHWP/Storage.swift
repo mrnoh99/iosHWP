@@ -109,19 +109,16 @@ enum Storage {
             case "custom": writeMarker(customDocuments()); return // out of reach: the local folder meanwhile
             default: break
             }
-            let chosen = choice == "icloud"
+            // never chosen: NOTHING is moved or copied. A device whose documents were moved into iCloud by an earlier build
+            // (the marker is there) keeps using iCloud; any other stays on the local folder until the person chooses.
+            if choice == nil {
+                guard fm.fileExists(atPath: support.appendingPathComponent(markerName).path) else { writeMarker(nil); return }
+                setChoice("icloud")
+            }
             guard let cloud = icloudDocuments() else {
                 try? fm.removeItem(at: support.appendingPathComponent(markerName)); resetCache()
                 ensureKindFolders(local)
                 return
-            }
-            // never chosen: the documents of this device move into iCloud once (a name already there stays where it is)
-            if !chosen, let items = try? fm.contentsOfDirectory(at: local, includingPropertiesForKeys: nil, options: [.skipsHiddenFiles]) {
-                for item in items {
-                    let target = cloud.appendingPathComponent(item.lastPathComponent)
-                    if fm.fileExists(atPath: target.path) { continue }
-                    try? fm.setUbiquitous(true, itemAt: item, destinationURL: target)
-                }
             }
             // documents only in the cloud (placeholders) are asked for, so they open
             for item in (try? fm.contentsOfDirectory(at: cloud, includingPropertiesForKeys: nil, options: [])) ?? [] {

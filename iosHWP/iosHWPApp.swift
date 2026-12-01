@@ -4,89 +4,48 @@ import UniformTypeIdentifiers
 @main
 struct IosHWPApp: App {
     @StateObject private var library = Library()
-    @State private var session: Session?
+    @StateObject private var workspace = Workspace()
 
     var body: some Scene {
         WindowGroup {
-            LibraryView(session: $session)
+            RootView(workspace: workspace)
                 .environmentObject(library)
-                .task { Storage.setup { library.reload() } }
+                .task { Storage.setup { library.reload(); workspace.restore() } }   // tabs come back once the documents folder is settled
                 .onOpenURL { url in
-                    // "Open in iosHWP" from Files, Mail, …
-                    if url.isFileURL, let s = library.openFile(url) { session = s }
+                    // "Open in iosHWP" from Files, Mail, …: opened where it is (no copy)
+                    if url.isFileURL, let p = library.openFile(url) { workspace.open(path: p) }
                 }
         }
     }
 }
 
-/// one open document: nil path = a new one
-struct Session: Identifiable {
-    let id = UUID()
-    let path: String?
-}
-
-struct LibraryView: View {
+/// the tab strip on top; below it the home screen or the editor of the selected tab. The editors of the other tabs stay
+/// alive behind it (a document's page keeps its state while another tab shows).
+struct RootView: View {
     @EnvironmentObject var library: Library
-    @Binding var session: Session?
-    @State private var picking = false
-    @State private var renaming: DocItem?
-    @State private var newName = ""
-    @State private var message: String?
-    @State private var settings = false
+    @ObservedObject var workspace: Workspace
+    @State private var closing: DocTab?
 
     var body: some View {
-        NavigationStack {
-            List {
-                if library.items.isEmpty {
-                    VStack(spacing: 10) {
-                        Image(systemName: "doc.text").font(.system(size: 48)).foregroundStyle(.secondary)
-                        Text("한글 문서가 없습니다").font(.headline)
-                        Text("＋ 로 새 문서를 만들거나, 파일 열기로 .hwp / .hwpx 를 가져오세요.").foregroundStyle(.secondary).multilineTextAlignment(.center)
-                    }.frame(maxWidth: .infinity).padding(.vertical, 60).listRowSeparator(.hidden)
-                }
-                ForEach(library.items) { item in
-                    Button { session = Session(path: item.editorPath) } label: {
-                        HStack {
-                            Image(systemName: "doc.text").foregroundStyle(.blue)
-                            VStack(alignment: .leading) {
-                                Text(item.title).foregroundStyle(.primary)
-                                Text("\(item.folder) · \(item.modified.formatted(date: .abbreviated, time: .shortened)) · \(ByteCountFormatter.string(fromByteCount: Int64(item.size), countStyle: .file))")
-                                    .font(.caption).foregroundStyle(.secondary)
-                            }
-                        }
-                    }
-                    .swipeActions {
-                        Button(role: .destructive) { library.delete(item) } label: { Label(item.external ? "목록에서 빼기" : "지우기", systemImage: item.external ? "minus.circle" : "trash") }
-                        if !item.external { Button { newName = item.title; renaming = item } label: { Label("이름", systemImage: "pencil") }.tint(.blue) }
-                    }
-                }
-                Text("iosHWP — Developed by JaiSung NOH MD 2026\n이음오피스(IeumOffice, 박준일)의 한글 편집기와 rhwp를 바탕으로 합니다. 자세한 내용은 NOTICE.")
-                    .font(.caption2).foregroundStyle(.secondary).multilineTextAlignment(.center).frame(maxWidth: .infinity).listRowSeparator(.hidden)
-            }
-            .navigationTitle("iosHWP")
-            .toolbar {
-                ToolbarItemGroup(placement: .navigationBarTrailing) {
-                    Button { settings = true } label: { Label("설정", systemImage: "gearshape") }
-                    Button { picking = true } label: { Label("파일 열기", systemImage: "folder") }
-                    Button { session = Session(path: nil) } label: { Label("새 문서", systemImage: "plus") }
+        VStack(spacing: 0) {
+            TabBar(workspace: workspace) { closing = $0 }
+            ZStack {
+                HomeView(workspace: workspace)
+                    .opacity(workspace.selected == nil ? 1 : 0).allowsHitTesting(workspace.selected == nil).zIndex(workspace.selected == nil ? 1 : 0)
+                ForEach(workspace.tabs) { tab in
+                    let on = workspace.selected == tab.id
+                    HwpScreen(open: tab.path) { workspace.showHome() }
+                        .ignoresSafeArea(.container, edges: .bottom)
+                        .opacity(on ? 1 : 0).allowsHitTesting(on).zIndex(on ? 1 : 0)
+                        .accessibilityHidden(!on)
                 }
             }
-            .fileImporter(isPresented: $picking, allowedContentTypes: [.item]) { result in
-                if case .success(let url) = result {
-                    if let s = library.openFile(url) { session = s } else { message = "문서를 가져오지 못했습니다" }
-                }
-            }
-            .alert("이름 바꾸기", isPresented: Binding(get: { renaming != nil }, set: { if !$0 { renaming = nil } })) {
-                TextField("이름", text: $newName)
-                Button("바꾸기") { if let r = renaming { library.rename(r, to: newName) }; renaming = nil }
-                Button("취소", role: .cancel) { renaming = nil }
-            }
-            .alert(message ?? "", isPresented: Binding(get: { message != nil }, set: { if !$0 { message = nil } })) { Button("확인") {} }
         }
-        .sheet(isPresented: $settings) { SettingsView { settings = false; library.reload() } }
-        .fullScreenCover(item: $session, onDismiss: { library.reload() }) { s in
-            HwpScreen(open: s.path) { session = nil }.ignoresSafeArea()
+        .confirmationDialog("탭을 닫을까요?", isPresented: Binding(get: { closing != nil }, set: { if !$0 { closing = nil } }), titleVisibility: .visible, presenting: closing) { tab in
+            Button("닫기", role: .destructive) { workspace.close(tab); library.reload() }
+            Button("취소", role: .cancel) {}
+        } message: { tab in
+            Text("\(tab.title) — 저장하지 않은 변경은 사라질 수 있습니다. 먼저 편집기에서 저장하세요.")
         }
-        .onAppear { library.reload() }
     }
 }

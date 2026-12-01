@@ -10,6 +10,7 @@ struct DocItem: Identifiable, Hashable {
     var place = ""
     var id: String { rel }
     var title: String { ((rel as NSString).lastPathComponent as NSString).deletingPathExtension }
+    var ext: String { (rel as NSString).pathExtension.lowercased() }
     var folder: String { external ? place : { let d = (rel as NSString).deletingLastPathComponent; return d.isEmpty ? "문서" : d }() }
     var extID: String? { external ? rel.split(separator: "/").dropFirst().first.map(String.init) : nil }
     /// as the editor names it
@@ -56,15 +57,15 @@ final class Library: ObservableObject {
     }
 
     /// a picked or shared file is opened where it is: no copy, no conversion (.hwp saves as .hwp, .hwpx as .hwpx)
-    func openFile(_ url: URL) -> Session? {
+    func openFile(_ url: URL) -> String? {
         let ext = url.pathExtension.lowercased()
         guard ext == "hwp" || ext == "hwpx" else { return nil }
         let docs = Paths.documents.standardizedFileURL.resolvingSymlinksInPath().path
         let p = url.standardizedFileURL.resolvingSymlinksInPath().path
-        if p.hasPrefix(docs + "/") { return Session(path: "/Documents/" + String(p.dropFirst(docs.count + 1))) }
+        if p.hasPrefix(docs + "/") { return "/Documents/" + String(p.dropFirst(docs.count + 1)) }
         guard let rel = ExternalFiles.shared.register(url) else { return nil }
         reload()
-        return Session(path: "/Documents/" + rel)
+        return "/Documents/" + rel
     }
 
     func delete(_ item: DocItem) {
