@@ -225,6 +225,7 @@ final class HwpWebController: UIViewController, WKUIDelegate, WKNavigationDelega
       }
       // keys for the editor (its word movement and selection are keyboard commands: on an iPad Option+Left/Right move by word, with
       // Shift they select; Command+A selects all). The editor has no double-click word selection and no touch selection.
+      var suppressUntil=0;
       function keyNav(o){
         var t=pickTarget();
         ['keydown','keyup'].forEach(function(n){
@@ -234,7 +235,16 @@ final class HwpWebController: UIViewController, WKUIDelegate, WKNavigationDelega
       window.__iosSelectWord=function(){ keyNav({key:'ArrowLeft',code:'ArrowLeft',alt:true}); keyNav({key:'ArrowRight',code:'ArrowRight',alt:true,shift:true}); };
       window.__iosSelectAll=function(){ keyNav({key:'a',code:'KeyA',meta:true}); };
       // is something selected? the editor answers a copy event only when it is (the text is not kept anywhere): the length, or -1
-      window.__iosProbe=function(){ var dt=fakeData(), handled=fire('copy',dt,pickTarget()); return handled?(dt._store()['text/plain']||'').length:-1; };
+      // the selection as the probe saw it: if the editor later says "nothing selected" right after a selection (a touch ended and
+      // cleared it), this is what the person saw selected
+      var snap=null;
+      window.__iosProbe=function(){
+        var dt=fakeData(), handled=fire('copy',dt,pickTarget()), st=dt._store();
+        if(handled&&(st['text/plain']||st['text/html'])){ snap={text:st['text/plain']||'',html:st['text/html']||'',t:Date.now()}; return (st['text/plain']||'').length; }
+        return -1;
+      };
+      // anything the person does after that (a tap elsewhere, typing) ends the snapshot; the app's own events are not trusted events
+      ['mousedown','keydown'].forEach(function(n){ window.addEventListener(n,function(e){ if(e.isTrusted&&Date.now()>suppressUntil) snap=null },true) });
       document.execCommand=function(cmd,ui,val){
         var name=String(cmd).toLowerCase(), target=(name==='paste'||name==='copy'||name==='cut')?pickTarget():(document.activeElement||document.body);
         if(name==='paste'){
@@ -252,6 +262,10 @@ final class HwpWebController: UIViewController, WKUIDelegate, WKNavigationDelega
           var dt=fakeData(), handled=fire(name,dt,target), st=dt._store();
           log(name+': 대상 '+tag(target)+', 편집기가 처리함='+handled+', 글 '+((st['text/plain']||'').length)+'자');
           if(handled&&(st['text/plain']||st['text/html'])){ post({action:'copy',text:st['text/plain']||'',html:st['text/html']||''}); return true; }
+          if(snap&&Date.now()-snap.t<60000){   // the editor says nothing is selected, but something was, a moment ago
+            log(name+': 편집기는 선택이 없다고 함 → 방금 선택한 글 '+snap.text.length+'자를 '+(name==='cut'?'복사(잘라내기는 지우지 않음)':'복사'));
+            post({action:'copy',text:snap.text,html:snap.html}); return true;
+          }
           return ex?ex(cmd,ui,val):false;
         }
         return ex?ex(cmd,ui,val):false;
@@ -259,7 +273,13 @@ final class HwpWebController: UIViewController, WKUIDelegate, WKNavigationDelega
 
       // 3. a long press on the page: the editor has no touch selection, so the word under the finger is selected (the mouse's
       //    double click) and the app shows its copy / paste menu there (the system's callout does not come on a page it draws itself)
-      var lp=null, sx=0, sy=0;
+      var lp=null, sx=0, sy=0, lpFired=false;
+      // lifting the finger after a long press must not become a tap (a mouse press that would put the caret there and clear the selection)
+      ['mousedown','mouseup','click','dblclick'].forEach(function(n){
+        window.addEventListener(n,function(e){
+          if(e.isTrusted&&Date.now()<suppressUntil){ e.stopImmediatePropagation(); e.preventDefault(); log('길게 누른 뒤 손가락을 뗄 때의 '+n+'을 막음'); }
+        },true);
+      });
       function mouse(type,el,x,y,buttons,detail){
         el.dispatchEvent(new MouseEvent(type,{bubbles:true,cancelable:true,composed:true,view:window,clientX:x,clientY:y,screenX:x,screenY:y,button:0,buttons:buttons,detail:detail}));
       }
@@ -278,13 +298,14 @@ final class HwpWebController: UIViewController, WKUIDelegate, WKNavigationDelega
         var t=e.touches[0], el=e.target;
         if(t.touchType==='stylus'||!(el&&el.closest&&el.closest('canvas, #scroll-container'))) return;   // the pen draws (it is a mouse); text fields keep the system menu
         sx=t.clientX; sy=t.clientY;
-        lp=setTimeout(function(){ selectWordAt(sx,sy); var p=abs(sx,sy); post({action:'editmenu',x:p[0],y:p[1]}) },550);
+        lp=setTimeout(function(){ lpFired=true; selectWordAt(sx,sy); var p=abs(sx,sy); post({action:'editmenu',x:p[0],y:p[1]}) },550);
       },{passive:true,capture:true});
       ['touchmove','touchend','touchcancel'].forEach(function(n){
         document.addEventListener(n,function(e){
           if(n==='touchmove'&&e.touches[0]&&Math.abs(e.touches[0].clientX-sx)<10&&Math.abs(e.touches[0].clientY-sy)<10) return;
           clearTimeout(lp);
-        },{passive:true,capture:true});
+          if(n!=='touchmove'&&lpFired){ lpFired=false; suppressUntil=Date.now()+900; try{ e.preventDefault() }catch(_){} }
+        },{passive:false,capture:true});
       });
     })();
     """
