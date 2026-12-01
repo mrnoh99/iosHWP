@@ -48,6 +48,8 @@ final class HwpWebController: UIViewController, WKUIDelegate, WKNavigationDelega
         // 복사: navigator.clipboard does not exist on a custom-scheme page, so the editor's copy buttons (AI replies, the
         // editor's clipboard) did nothing: it is given one that sets the system pasteboard.
         ucc.addUserScript(WKUserScript(source: HwpWebController.clipboardScript, injectionTime: .atDocumentStart, forMainFrameOnly: false))
+        // Apple Pencil works as a mouse on the page
+        ucc.addUserScript(WKUserScript(source: HwpWebController.pencilScript, injectionTime: .atDocumentStart, forMainFrameOnly: false))
         // AI off by default, and a question before document content is sent to an AI service (AIGuard.swift)
         ucc.addUserScript(WKUserScript(source: AIGuard.source(enabled: AIStore.enabled, internet: AIStore.internetTools), injectionTime: .atDocumentStart, forMainFrameOnly: false))
         cfg.userContentController = ucc
@@ -82,6 +84,60 @@ final class HwpWebController: UIViewController, WKUIDelegate, WKNavigationDelega
         NotificationCenter.default.addObserver(self, selector: #selector(leavingApp), name: UIApplication.didEnterBackgroundNotification, object: nil)
         // the app going to the background: the editor saves what is open (its own pagehide / visibility handlers)
     }
+
+    /// Apple Pencil as a mouse. The editor takes its input from mouse events; iOS makes them only for a tap, never for a
+    /// drag, and makes the Pencil scroll. A Pencil touch that starts on the page area (#scroll-container: the pages and the
+    /// handles drawn over a picture or a table) or a canvas (the rulers) becomes
+    /// mousedown / mousemove / mouseup / click (and dblclick) at the tip, the touch is not scrolled, and the Pencil's pointer
+    /// events say "mouse" (some of the editor's handles only answer a mouse). Fingers are not touched: they scroll.
+    static let pencilScript = """
+    (function(){
+      if(window.__iosPencil) return; window.__iosPencil=true;
+      // the pointer events of the Pencil are those of a mouse (the rulers' pins only start for a mouse)
+      ['pointerdown','pointermove','pointerup','pointercancel'].forEach(function(n){
+        window.addEventListener(n,function(e){ if(e.pointerType==='pen'){ try{Object.defineProperty(e,'pointerType',{value:'mouse'})}catch(_){} } },true);
+      });
+      var cur=null, last={t:0,x:0,y:0,n:0};
+      function at(x,y){ return document.elementFromPoint(x,y)||document.body; }
+      function fire(type,el,t,buttons,detail){
+        var ev=new MouseEvent(type,{bubbles:true,cancelable:true,composed:true,view:window,clientX:t.clientX,clientY:t.clientY,
+          screenX:t.screenX,screenY:t.screenY,button:0,buttons:buttons,detail:detail||1});
+        el.dispatchEvent(ev); return ev;
+      }
+      function stylus(list){ for(var i=0;i<list.length;i++){ if(list[i].touchType==='stylus') return list[i]; } return null; }
+      function find(list,id){ for(var i=0;i<list.length;i++){ if(list[i].identifier===id) return list[i]; } return null; }
+      document.addEventListener('touchstart',function(e){
+        if(cur) return;
+        var t=stylus(e.changedTouches); if(!t) return;
+        var el=e.target;
+        if(!(el&&el.closest&&el.closest('canvas, #scroll-container'))||document.querySelector('.pdf-page')) return;   // the page area (its object handles too) and the rulers; the PDF pen is left alone
+        e.preventDefault();
+        var now=Date.now(), near=Math.abs(t.clientX-last.x)<12&&Math.abs(t.clientY-last.y)<12&&now-last.t<400;
+        var n=near?last.n+1:1;
+        cur={id:t.identifier,x:t.clientX,y:t.clientY,moved:false,n:n,el:at(t.clientX,t.clientY)};
+        fire('mousedown',cur.el,t,1,n);
+      },{capture:true,passive:false});
+      document.addEventListener('touchmove',function(e){
+        if(!cur) return; var t=find(e.changedTouches,cur.id); if(!t) return;
+        e.preventDefault();
+        if(Math.abs(t.clientX-cur.x)>=6||Math.abs(t.clientY-cur.y)>=6) cur.moved=true;
+        fire('mousemove',at(t.clientX,t.clientY),t,1,0);
+      },{capture:true,passive:false});
+      function end(e,cancelled){
+        if(!cur) return; var t=find(e.changedTouches,cur.id); if(!t) return;
+        e.preventDefault();
+        var el=at(t.clientX,t.clientY), c=cur; cur=null;
+        fire('mouseup',el,t,0,c.n);
+        if(!cancelled&&!c.moved){
+          fire('click',el,t,0,c.n);
+          if(c.n===2) fire('dblclick',el,t,0,2);
+          last={t:Date.now(),x:t.clientX,y:t.clientY,n:c.n>=3?0:c.n};
+        } else { last={t:0,x:0,y:0,n:0}; }
+      }
+      document.addEventListener('touchend',function(e){end(e,false)},{capture:true,passive:false});
+      document.addEventListener('touchcancel',function(e){end(e,true)},{capture:true,passive:false});
+    })();
+    """
 
     static let clipboardScript = """
     (function(){

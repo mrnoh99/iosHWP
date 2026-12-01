@@ -66,6 +66,8 @@ project.yml                  XcodeGen (iOS 16+, iPad 전용, 번들 id com.mrnoh
 
 **탭 이름 길게 눌러 파일 이름 바꾸기.** 탭 제목을 0.5초 이상 누르면 이름 입력창(`RootView.askRename`). 순서가 중요하다: ① 편집기가 자기 저장(`__aeSave`)을 끝내게 하고, 편집기를 `about:blank`로 보낸 뒤 ② 1초 뒤 `Library.renameDocument`가 파일을 코디네이터로 옮기고(확장자·종류 유지) ③ 탭 경로를 새 이름으로 바꾸고 `HwpWebController.reopen`으로 새 경로를 연다. 실패하면 옛 경로로 다시 연다. 원래 위치에서 연 외부 파일은 그 폴더에 쓸 권한이 없어 거절하고 파일 앱 안내를 보인다. 저장하지 않은 새 문서도 거절. 미확인: ①의 저장이 페이지 이탈 중에 끝나는지(안 끝나면 저장하지 않은 변경이 사라진다 — 입력창 문구로 경고).
 
+**Apple Pencil = 마우스.** 편집기는 입력을 마우스 이벤트(`mousedown/move/up`)로 받는데 iOS는 탭에만 마우스 이벤트를 만들고 드래그에는 만들지 않으며 Pencil은 스크롤시킨다(그래서 문서 안 드래그 선택, 그림·표 크기 핸들 조절이 안 됐다). `HwpWebController.pencilScript`(모든 프레임, 문서 시작 시 주입): 문서 영역(`#scroll-container`, 핸들이 그려지는 곳)이나 `canvas`(눈금자)에서 시작한 **Pencil 터치**(`touchType==='stylus'`)를 `mousedown/mousemove/mouseup/click`(+`dblclick`, 연속 탭은 `detail` 증가)으로 바꾸고 스크롤은 막는다. Pencil의 포인터 이벤트는 `pointerType`을 `mouse`로 읽히게 한다(눈금자 핀은 mouse일 때만 시작). 손가락은 건드리지 않아 스크롤은 손가락이 한다. 리본·AI 패널·입력창 위의 Pencil 터치는 그대로(원래 탭 동작), PDF 펜(`.pdf-page`가 있을 때)도 건드리지 않는다. 미확인: 실제 기기에서의 핸들 드래그, Pencil 호버(마우스 오버)는 만들지 않았다.
+
 ## 3. 알려진 위험 (실기기에서 먼저 볼 것, 위험한 순서)
 
 1. **사용자 지정 스킴의 POST 본문.** `WKURLSchemeTask.request.httpBody`는 `fetch`의 본문이 비어 올 수 있어 `httpBodyStream`도 읽도록 했지만(`OfficeScheme.body(of:)`) 실기기에서 검증 못 했습니다. 큰 문서를 저장해 파일이 온전한지 먼저 확인할 것. 도착하지 않으면 청크/쿼리 방식(`writeFileRaw` 대신)으로 바꿔야 합니다. (AllEditor의 Tauri/wry는 되는 것으로 확인됨 — 같은 WebKit 경로)
