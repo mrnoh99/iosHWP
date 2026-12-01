@@ -5,8 +5,6 @@ struct DocTab: Identifiable, Equatable {
     let id = UUID()
     var path: String?
     var title: String
-    /// the AI is asked this as soon as the document is open (a document made from another one)
-    var prompt: String? = nil
 
     static func title(for path: String?) -> String {
         guard let path else { return "새 문서" }
@@ -46,9 +44,9 @@ final class Workspace: ObservableObject {
     }
 
     /// opens a document in a tab; one that is open already is shown, not opened twice
-    func open(path: String?, prompt: String? = nil) {
+    func open(path: String?) {
         if let path, let t = tabs.first(where: { $0.path == path }) { selected = t.id; return }
-        let t = DocTab(path: path, title: DocTab.title(for: path), prompt: prompt)
+        let t = DocTab(path: path, title: DocTab.title(for: path))
         tabs.append(t); selected = t.id; save()
     }
 

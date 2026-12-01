@@ -25,7 +25,6 @@ struct RootView: View {
     @EnvironmentObject var library: Library
     @ObservedObject var workspace: Workspace
     @State private var closing: DocTab?
-    @State private var generating: DocTab?
     @State private var notice: String?
     @State private var renaming: DocTab?
     @State private var newName = ""
@@ -39,15 +38,12 @@ struct RootView: View {
                     .opacity(workspace.selected == nil ? 1 : 0).allowsHitTesting(workspace.selected == nil).zIndex(workspace.selected == nil ? 1 : 0)
                 ForEach(workspace.tabs) { tab in
                     let on = workspace.selected == tab.id
-                    HwpScreen(open: tab.path, prompt: tab.prompt, onGenerate: { startGenerate(tab) }, tabID: tab.id) { workspace.showHome() }
+                    HwpScreen(open: tab.path, onGenerate: { startGenerate(tab) }, tabID: tab.id) { workspace.showHome() }
                         .ignoresSafeArea(.container, edges: .bottom)
                         .opacity(on ? 1 : 0).allowsHitTesting(on).zIndex(on ? 1 : 0)
                         .accessibilityHidden(!on)
                 }
             }
-        }
-        .sheet(item: $generating) { tab in
-            GenerateSheet(source: tab, onMake: { make(from: tab, instruction: $0) }, onCancel: { generating = nil })
         }
         .alert(notice ?? "", isPresented: Binding(get: { notice != nil }, set: { if !$0 { notice = nil } })) { Button("확인") {} }
         .alert("파일 이름 바꾸기", isPresented: Binding(get: { renaming != nil }, set: { if !$0 { renaming = nil } }), presenting: renaming) { tab in
@@ -66,20 +62,23 @@ struct RootView: View {
         }
     }
 
-    /// the editor's chip "다른 문서로 만들기"
+    /// the editor's chip "다른 문서로 만들기": the document as it is now — with the AI's work applied — becomes a new file
+    /// ("이름 사본"), opened in a new tab. The editor saves first, so the copy holds what is on the screen.
     private func startGenerate(_ tab: DocTab) {
-        guard tab.path != nil else { notice = "새 문서는 먼저 저장하세요 (파일 › 저장). 저장한 문서를 바탕으로 만듭니다."; return }
-        guard AIStore.enabled else { notice = "AI가 꺼져 있습니다. 설정 › AI에서 \"AI 사용\"을 켜세요."; return }
-        guard AIStore.hasKey(AIStore.provider) else { notice = "AI가 연결되지 않았습니다. 설정 › AI › AI 연결에서 키를 넣으세요."; return }
-        generating = tab
-    }
-
-    private func make(from tab: DocTab, instruction: String) {
-        guard let path = tab.path else { return }
-        guard let copy = library.duplicate(path: path) else { generating = nil; notice = "문서의 사본을 만들지 못했습니다."; return }
-        generating = nil
-        let prompt = "이 문서는 원본 '\(tab.title)'의 사본입니다. 아래 지시에 따라 이 문서의 내용을 고쳐 새 문서로 완성해 주세요. 원본의 서식과 구조는 가능한 한 유지하고, 지시와 관계없는 부분은 바꾸지 마세요.\n\n지시: " + instruction
-        workspace.open(path: copy, prompt: prompt)
+        guard let path = tab.path else { notice = "새 문서는 먼저 저장하세요 (파일 › 저장). 저장한 문서를 새 파일로 만듭니다."; return }
+        guard !busy else { return }
+        busy = true
+        let editor = EditorHub.shared.controller(for: tab.id)
+        let finish = { (saved: Bool) in
+            if let copy = library.duplicate(path: path) {
+                workspace.open(path: copy)
+                if !saved { notice = "저장하지 못해, 마지막으로 저장된 내용으로 새 파일을 만들었습니다." }
+            } else {
+                notice = "새 파일을 만들지 못했습니다."
+            }
+            busy = false
+        }
+        if let editor { editor.saveNow(finish) } else { finish(false) }
     }
 
     /// long press on a tab: ask for the new file name
@@ -89,23 +88,27 @@ struct RootView: View {
         renaming = tab
     }
 
-    /// the editor leaves its page first (it writes what it has while the file is still where it was), then the file is
-    /// renamed and the editor opens it under the new name
+    /// the editor saves and leaves its page while the file is still where it was, then the file is renamed and the
+    /// editor opens it under the new name
     private func rename(_ tab: DocTab, to name: String) {
         guard let path = tab.path else { return }
         let editor = EditorHub.shared.controller(for: tab.id)
         busy = true
-        editor?.detach()
-        DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) {
-            defer { busy = false }
-            do {
-                let newPath = try library.renameDocument(path: path, to: name)
-                workspace.setPath(tab, to: newPath)
-                editor?.reopen(path: newPath)
-            } catch {
-                notice = error.localizedDescription
-                editor?.reopen(path: path)
+        func renameFile() {
+            editor?.detach()
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) {
+                defer { busy = false }
+                do {
+                    let newPath = try library.renameDocument(path: path, to: name)
+                    workspace.setPath(tab, to: newPath)
+                    editor?.reopen(path: newPath)
+                } catch {
+                    notice = error.localizedDescription
+                    editor?.reopen(path: path)
+                }
             }
         }
+        // the editor saves first (its own save), then leaves its page, then the file is renamed
+        if let editor { editor.saveNow { _ in renameFile() } } else { renameFile() }
     }
 }

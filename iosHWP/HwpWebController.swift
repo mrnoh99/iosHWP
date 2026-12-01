@@ -3,7 +3,7 @@ import UIKit
 import WebKit
 
 /// the HWP editor (office/hwp, a web app) full screen in a WKWebView
-final class HwpWebController: UIViewController, WKUIDelegate, WKNavigationDelegate, WKScriptMessageHandler, OfficeHostDelegate, UIDocumentPickerDelegate {
+final class HwpWebController: UIViewController, WKUIDelegate, WKNavigationDelegate, WKScriptMessageHandler, WKScriptMessageHandlerWithReply, UIEditMenuInteractionDelegate, OfficeHostDelegate, UIDocumentPickerDelegate {
     private var url: URL
     private let scheme = OfficeScheme()
     private var webView: WKWebView!
@@ -13,12 +13,11 @@ final class HwpWebController: UIViewController, WKUIDelegate, WKNavigationDelega
     private let mic = UIButton(type: .system)
     private let live = UILabel()
     private var listening = false
-    private var promptSent = false
+    private var editMenu: UIEditMenuInteraction?
+    private var menuFrame: WKFrameInfo?
     var onClose: (() -> Void)?
     /// the chip "다른 문서로 만들기" was pressed in this editor
     var onGenerate: (() -> Void)?
-    /// what the AI is asked to do with this document as soon as the page is ready (nil: nothing)
-    private let autoPrompt: String?
 
     /// `open`: the document's path as the editor names it ("/Documents/HWPX/문서.hwpx", or "/Documents/_ext/<id>/문서.hwp"
     /// for a file at its original place), nil for a new one. A .hwp is saved as .hwp, a .hwpx as .hwpx.
@@ -28,8 +27,7 @@ final class HwpWebController: UIViewController, WKUIDelegate, WKNavigationDelega
         return c.url!
     }
 
-    init(open: String?, prompt: String? = nil) {
-        self.autoPrompt = prompt
+    init(open: String?) {
         self.url = HwpWebController.makeURL(open: open)
         super.init(nibName: nil, bundle: nil)
         scheme.host = self
@@ -43,6 +41,7 @@ final class HwpWebController: UIViewController, WKUIDelegate, WKNavigationDelega
         // the editor's "AI settings" link posts ae-open-settings to its parent (itself, here): the app's settings open
         let ucc = WKUserContentController()
         ucc.add(self, name: "iosHWP")
+        ucc.addScriptMessageHandler(self, contentWorld: .page, name: "iosHWPAsync")   // calls that answer (paste)
         ucc.addUserScript(WKUserScript(source: "window.addEventListener('message',function(e){var d=e.data;if(d&&d.type==='ae-open-settings'){window.webkit.messageHandlers.iosHWP.postMessage({action:'settings'})}})", injectionTime: .atDocumentStart, forMainFrameOnly: true))
         // the editor's own round ⌂ button (bottom left, over the AI panel's input): the home tab replaces it
         ucc.addUserScript(WKUserScript(source: "(function(){var s=document.createElement('style');s.textContent='#ae-home{display:none!important}';(document.head||document.documentElement).appendChild(s)})()", injectionTime: .atDocumentStart, forMainFrameOnly: true))
@@ -71,6 +70,9 @@ final class HwpWebController: UIViewController, WKUIDelegate, WKNavigationDelega
             webView.trailingAnchor.constraint(equalTo: view.trailingAnchor),
             webView.bottomAnchor.constraint(equalTo: view.bottomAnchor),
         ])
+        let menu = UIEditMenuInteraction(delegate: self)
+        webView.addInteraction(menu)
+        editMenu = menu
         webView.hideSystemInputBar()   // no 한/영 · ^ v · mic bar of the system: the app has its own mic
         buildMic()
         webView.load(URLRequest(url: url))
@@ -84,14 +86,78 @@ final class HwpWebController: UIViewController, WKUIDelegate, WKNavigationDelega
     static let clipboardScript = """
     (function(){
       var post=function(a){try{window.webkit.messageHandlers.iosHWP.postMessage(a)}catch(e){}};
+      var ask=function(a){try{return window.webkit.messageHandlers.iosHWPAsync.postMessage(a)}catch(e){return Promise.reject(e)}};
+
+      // 1. navigator.clipboard does not exist on a custom-scheme page: it is given one on the system pasteboard
+      var shim={
+        writeText:function(t){post({action:'copy',text:String(t)});return Promise.resolve()},
+        readText:function(){return ask({action:'paste'}).then(function(r){return (r&&r.text)||''})},
+        write:function(items){
+          var out={text:'',html:''}, ps=[];
+          (items||[]).forEach(function(it){ (it.types||[]).forEach(function(t){
+            if(t==='text/plain'||t==='text/html'){ ps.push(it.getType(t).then(function(b){return b.text()}).then(function(x){ out[t==='text/html'?'html':'text']=x })) }
+          }) });
+          return Promise.all(ps).then(function(){ post({action:'copy',text:out.text,html:out.html}) });
+        },
+        read:function(){return Promise.reject(new DOMException('not available','NotAllowedError'))}
+      };
       var c=navigator.clipboard;
       if(!c||typeof c.writeText!=='function'||!window.isSecureContext){
-        var shim={
-          writeText:function(t){post({action:'copy',text:String(t)});return Promise.resolve()},
-          readText:function(){return Promise.reject(new DOMException('not available','NotAllowedError'))}
-        };
         try{Object.defineProperty(navigator,'clipboard',{value:shim,configurable:true})}catch(e){}
       }
+
+      // 2. the editor's 복사 / 잘라내기 / 붙이기 buttons use execCommand, which a web view refuses when a script asks:
+      //    the same events a keyboard shortcut makes are made here, on the pasteboard of the app
+      var ex=document.execCommand&&document.execCommand.bind(document);
+      function fakeData(init){
+        var store=init||{};
+        return {types:Object.keys(store),files:[],items:[],
+          getData:function(t){t=String(t).toLowerCase(); return store[t==='text'?'text/plain':t]||''},
+          setData:function(t,v){t=String(t).toLowerCase(); store[t==='text'?'text/plain':t]=String(v); this.types=Object.keys(store)},
+          clearData:function(){store={}; this.types=[]}, _store:function(){return store}};
+      }
+      function fire(name,dt,target){
+        var ev=new Event(name,{bubbles:true,cancelable:true,composed:true});
+        Object.defineProperty(ev,'clipboardData',{value:dt});
+        return !target.dispatchEvent(ev);   // true: the page handled it
+      }
+      document.execCommand=function(cmd,ui,val){
+        var name=String(cmd).toLowerCase(), target=document.activeElement||document.body;
+        if(name==='paste'){
+          ask({action:'paste'}).then(function(r){
+            var text=(r&&r.text)||'', html=(r&&r.html)||'', st={};
+            if(!text&&!html) return;
+            if(text) st['text/plain']=text; if(html) st['text/html']=html;
+            var handled=fire('paste',fakeData(st),target);
+            if(!handled&&('value' in target)&&!target.readOnly&&!target.disabled&&ex) ex('insertText',false,text);
+          });
+          return true;
+        }
+        if(name==='copy'||name==='cut'){
+          var dt=fakeData(), handled=fire(name,dt,target), st=dt._store();
+          if(handled&&(st['text/plain']||st['text/html'])){ post({action:'copy',text:st['text/plain']||'',html:st['text/html']||''}); return true; }
+          return ex?ex(cmd,ui,val):false;
+        }
+        return ex?ex(cmd,ui,val):false;
+      };
+
+      // 3. a long press on the page (a canvas): the system's copy/paste callout does not come there; the app shows its menu
+      var lp=null, sx=0, sy=0;
+      function abs(x,y){ var w=window; try{ while(w!==w.top&&w.frameElement){ var r=w.frameElement.getBoundingClientRect(); x+=r.left; y+=r.top; w=w.parent } }catch(e){} return [x,y]; }
+      document.addEventListener('touchstart',function(e){
+        clearTimeout(lp);
+        if(e.touches.length!==1) return;
+        var t=e.touches[0], el=e.target;
+        if(t.touchType==='stylus'||!(el&&el.closest&&el.closest('canvas'))) return;   // the pen draws; text fields keep the system menu
+        sx=t.clientX; sy=t.clientY;
+        lp=setTimeout(function(){ var p=abs(sx,sy); post({action:'editmenu',x:p[0],y:p[1]}) },550);
+      },{passive:true,capture:true});
+      ['touchmove','touchend','touchcancel'].forEach(function(n){
+        document.addEventListener(n,function(e){
+          if(n==='touchmove'&&e.touches[0]&&Math.abs(e.touches[0].clientX-sx)<10&&Math.abs(e.touches[0].clientY-sy)<10) return;
+          clearTimeout(lp);
+        },{passive:true,capture:true});
+      });
     })();
     """
 
@@ -99,12 +165,67 @@ final class HwpWebController: UIViewController, WKUIDelegate, WKNavigationDelega
         guard let m = message.body as? [String: Any] else { return }
         if (m["action"] as? String) == "generate" { onGenerate?(); return }
         if (m["action"] as? String) == "copy" {
-            if let t = m["text"] as? String { UIPasteboard.general.string = t }
+            var item: [String: Any] = [:]
+            if let t = m["text"] as? String, !t.isEmpty { item["public.utf8-plain-text"] = t }
+            if let h = m["html"] as? String, !h.isEmpty { item["public.html"] = h }
+            if !item.isEmpty { UIPasteboard.general.setItems([item]) }
+            return
+        }
+        if (m["action"] as? String) == "editmenu" {
+            // a long press on the page: the editor draws the page itself, so the system's copy/paste callout does not come;
+            // the app shows its own edit menu there
+            guard let x = (m["x"] as? NSNumber)?.doubleValue, let y = (m["y"] as? NSNumber)?.doubleValue else { return }
+            menuFrame = message.frameInfo
+            editMenu?.presentEditMenu(with: UIEditMenuConfiguration(identifier: nil, sourcePoint: CGPoint(x: x, y: y)))
             return
         }
         guard (m["action"] as? String) == "settings" else { return }
         let host = UIHostingController(rootView: SettingsView { [weak self] in self?.dismiss(animated: true) })
         top().present(host, animated: true)
+    }
+
+    /// the page asks for what is on the pasteboard (the editor's 붙이기 uses `execCommand("paste")`, which the web view refuses)
+    func userContentController(_ c: WKUserContentController, didReceive message: WKScriptMessage, replyHandler: @escaping (Any?, String?) -> Void) {
+        guard let m = message.body as? [String: Any], (m["action"] as? String) == "paste" else { replyHandler(nil, "unknown call"); return }
+        let pb = UIPasteboard.general
+        var out: [String: Any] = ["text": pb.string ?? ""]
+        if let d = pb.data(forPasteboardType: "public.html"), let h = String(data: d, encoding: .utf8) { out["html"] = h }
+        replyHandler(out, nil)
+    }
+
+    // MARK: the edit menu of a long press on the page
+
+    func editMenuInteraction(_ interaction: UIEditMenuInteraction, menuFor configuration: UIEditMenuConfiguration, suggestedActions: [UIMenuElement]) -> UIMenu? {
+        let hasText = UIPasteboard.general.hasStrings
+        var actions: [UIMenuElement] = [
+            UIAction(title: "복사") { [weak self] _ in self?.runInPage("document.execCommand('copy')") },
+            UIAction(title: "잘라내기") { [weak self] _ in self?.runInPage("document.execCommand('cut')") },
+        ]
+        if hasText { actions.append(UIAction(title: "붙이기") { [weak self] _ in self?.runInPage("document.execCommand('paste')") }) }
+        actions.append(UIAction(title: "모두 선택") { [weak self] _ in
+            self?.runInPage("(function(){var t=document.activeElement||document.body;['keydown','keyup'].forEach(function(n){t.dispatchEvent(new KeyboardEvent(n,{key:'a',code:'KeyA',ctrlKey:true,metaKey:true,bubbles:true,cancelable:true}))})})()")
+        })
+        return UIMenu(children: actions)
+    }
+
+    /// runs a script in the frame the long press came from (the editor may live in a frame of the page)
+    private func runInPage(_ js: String) {
+        if let f = menuFrame { webView.evaluateJavaScript(js, in: f, in: .page) { _ in } }
+        else { webView.evaluateJavaScript(js, completionHandler: nil) }
+    }
+
+    // MARK: saving through the editor
+
+    /// the editor saves the document in place (its own `__aeSave`; no import flag, so the same file); `done(false)` when it
+    /// could not, or did not answer in time
+    func saveNow(_ done: @escaping (Bool) -> Void) {
+        var finished = false
+        func finish(_ ok: Bool) { if !finished { finished = true; done(ok) } }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 10) { finish(false) }
+        let js = "const f=window.__aeSave; if(typeof f!=='function') return false; try{ return (await f())===true }catch(e){ return false }"
+        webView.callAsyncJavaScript(js, arguments: [:], in: nil, in: .page) { result in
+            if case .success(let v) = result, let ok = v as? Bool { finish(ok) } else { finish(false) }
+        }
     }
 
     @objc private func aiChanged() {
@@ -118,7 +239,8 @@ final class HwpWebController: UIViewController, WKUIDelegate, WKNavigationDelega
         task = UIApplication.shared.beginBackgroundTask(withName: "iosHWP.save") {
             UIApplication.shared.endBackgroundTask(task); task = .invalid
         }
-        webView.evaluateJavaScript("window.__aeFlush&&window.__aeFlush();window.__aeFlushInk&&window.__aeFlushInk();0", completionHandler: nil)
+        // the editor's own save, when there is something unsaved
+        webView.evaluateJavaScript("(async function(){try{if(window.__aeDirty&&await window.__aeDirty()&&window.__aeSave) await window.__aeSave()}catch(e){}})();0", completionHandler: nil)
         DispatchQueue.main.asyncAfter(deadline: .now() + 8) {
             if task != .invalid { UIApplication.shared.endBackgroundTask(task); task = .invalid }
         }
@@ -136,7 +258,6 @@ final class HwpWebController: UIViewController, WKUIDelegate, WKNavigationDelega
     /// opens the (renamed) document in this editor again
     func reopen(path: String) {
         url = HwpWebController.makeURL(open: path)
-        promptSent = true
         webView.load(URLRequest(url: url))
     }
 
@@ -208,34 +329,6 @@ final class HwpWebController: UIViewController, WKUIDelegate, WKNavigationDelega
     }
 
     // MARK: the editor's own home button goes back to the list
-
-    /// "다른 문서로 만들기": the instruction is put into the AI panel and sent, once the page has its composer
-    func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
-        guard let prompt = autoPrompt, !promptSent else { return }
-        promptSent = true
-        let arg = (try? JSONSerialization.data(withJSONObject: [prompt])).flatMap { String(data: $0, encoding: .utf8) } ?? "[\"\"]"
-        let js = """
-        (function(prompt){
-          var tries=0, sent=false;
-          function box(){ return document.querySelector('.ai-input-box textarea'); }
-          function go(){
-            var ta=box();
-            if(!ta){ if(++tries<120) setTimeout(go,500); return; }
-            if(tries<4){ tries=4; setTimeout(go,1500); return; }   // the document and the AI settings are still loading
-            var set=Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype,'value').set;
-            set.call(ta,prompt); ta.dispatchEvent(new Event('input',{bubbles:true}));
-            var n=0;
-            (function click(){
-              var b=document.querySelector('.ai-send-btn:not(.ai-stop-btn)');
-              if(b&&!b.disabled){ b.click(); sent=true; return; }
-              if(++n<20) setTimeout(click,300);
-            })();
-          }
-          go();
-        })(\(arg)[0]);
-        """
-        webView.evaluateJavaScript(js, completionHandler: nil)
-    }
 
     func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction, decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
         if let u = action.request.url, u.scheme == "office", action.targetFrame?.isMainFrame == true {
@@ -331,12 +424,11 @@ final class HwpWebController: UIViewController, WKUIDelegate, WKNavigationDelega
 /// the editor as a SwiftUI view
 struct HwpScreen: UIViewControllerRepresentable {
     let open: String?
-    var prompt: String? = nil
     var onGenerate: (() -> Void)? = nil
     var tabID: UUID? = nil
     let onClose: () -> Void
     func makeUIViewController(context: Context) -> HwpWebController {
-        let c = HwpWebController(open: open, prompt: prompt)
+        let c = HwpWebController(open: open)
         if let tabID { EditorHub.shared.register(tabID, c) }
         c.onClose = onClose
         c.onGenerate = onGenerate
