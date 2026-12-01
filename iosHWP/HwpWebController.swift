@@ -294,11 +294,24 @@ final class HwpWebController: UIViewController, WKUIDelegate, WKNavigationDelega
         if (m["action"] as? String) == "log" { if let t = m["text"] as? String { DiagLog.shared.add(t) }; return }
         if (m["action"] as? String) == "generate" { onGenerate?(); return }
         if (m["action"] as? String) == "copy" {
-            var item: [String: Any] = [:]
-            if let t = m["text"] as? String, !t.isEmpty { item["public.utf8-plain-text"] = t }
-            if let h = m["html"] as? String, !h.isEmpty { item["public.html"] = h }
-            if !item.isEmpty { UIPasteboard.general.setItems([item]) }
-            DiagLog.shared.add("클립보드에 씀: 글 \((m["text"] as? String)?.count ?? 0)자" + ((m["html"] as? String).map { $0.isEmpty ? "" : ", 서식 있음" } ?? ""))
+            // text and, when the editor gives it, the formatting (HTML). Writing both in one item can fail without a word, and then
+            // the pasteboard keeps what was copied before: so what was written is read back, and the plain text alone is the fallback.
+            let text = (m["text"] as? String) ?? "", html = (m["html"] as? String) ?? ""
+            let pb = UIPasteboard.general
+            var how = "글"
+            if !html.isEmpty {
+                var item: [String: Any] = ["public.html": html]
+                if !text.isEmpty { item["public.utf8-plain-text"] = text }
+                pb.setItems([item])
+                how = "글+서식"
+            } else if !text.isEmpty {
+                pb.string = text
+            }
+            if !text.isEmpty && (pb.string ?? "").isEmpty {
+                pb.string = text          // the combined write did not take: the plain text alone
+                how = "글만(서식 쓰기 실패)"
+            }
+            DiagLog.shared.add("클립보드에 씀(\(how)): 글 \(text.count)자, 서식 \(html.count)자 → 확인 \(pb.string?.count ?? 0)자")
             return
         }
         if (m["action"] as? String) == "editmenu" {
