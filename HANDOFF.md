@@ -82,6 +82,8 @@ project.yml                  XcodeGen (iOS 16+, iPad 전용, 번들 id com.mrnoh
 
 **하단 한/영 막대가 화면을 줄이던 것.** 하드웨어 키보드가 있을 때 입력창에 포커스가 가면 iPadOS가 하단에 한/영·단축 막대(키보드 영역)를 띄우고, SwiftUI가 그만큼 편집기(`HwpScreen`) 높이를 줄였다(화면 하단의 검은 띠). `RootView`에서 `HwpScreen`에 `.ignoresSafeArea([.container, .keyboard], edges: .bottom)`를 주어 줄이지 않는다 — 막대는 편집기 위에 떠 있게 된다(막대 자체는 iPadOS의 것이라 모양·위치는 못 바꾼다). 독립 소프트 키보드가 올라올 때의 가림은 WebKit이 포커스된 입력을 스크롤해 보이게 하는 것에 맡긴다(미확인).
 
+**서식 막대(굵게·기울임·밑줄·취소선·정렬 `.sb-btn`).** 이 단추들은 `data-cmd`는 없지만 편집기가 id로 연결한다(`StyleBar.setupFormatButtons`: `mousedown` → `preventDefault` + `dispatch("format:*")`, `click`은 키보드용). 기기 기록(빌드 66)에서 단추 터치마다 iOS가 신뢰된 `mousedown`을 보냈고(앱의 대신 누름이 필요 없었음) 오류도 없었다. 서식은 **글이 선택돼 있을 때만 그 글에** 보이고, 선택이 없으면 앞으로 입력할 글에만 적용돼 화면 변화가 없으며, 같은 단추를 짝수 번 누르면 켜졌다 꺼진다. 진단 기록에 `도구 모음 터치: … · 눌렀을 때 선택 글자수 N`과 `서식 단추 btn-italic 눌린 뒤: 클래스 "…" · 선택 글자수 N`(350ms 뒤)을 남겨 선택 유무와 단추 상태 변화를 구분한다.
+
 ## 3. 알려진 위험 (실기기에서 먼저 볼 것, 위험한 순서)
 
 1. **사용자 지정 스킴의 POST 본문.** `WKURLSchemeTask.request.httpBody`는 `fetch`의 본문이 비어 올 수 있어 `httpBodyStream`도 읽도록 했지만(`OfficeScheme.body(of:)`) 실기기에서 검증 못 했습니다. 큰 문서를 저장해 파일이 온전한지 먼저 확인할 것. 도착하지 않으면 청크/쿼리 방식(`writeFileRaw` 대신)으로 바꿔야 합니다. (AllEditor의 Tauri/wry는 되는 것으로 확인됨 — 같은 WebKit 경로)

@@ -446,15 +446,21 @@ final class HwpWebController: UIViewController, WKUIDelegate, WKNavigationDelega
       document.addEventListener('touchstart',function(e){
         var t=e.changedTouches[0]; if(!t||e.touches.length>1){ tDown=null; return; }
         var at=document.elementFromPoint(t.clientX,t.clientY), tg=e.target;
-        tDown={x:t.clientX,y:t.clientY,hit:rbCmd(at)||rbCmd(tg)};
+        tDown={x:t.clientX,y:t.clientY,hit:rbCmd(at)||rbCmd(tg),sb:(at&&at.closest)?at.closest('.sb-btn'):null};
         // 설정 › 진단: a press on the tool areas, and what lies there
         if(chrome(at)||chrome(tg)){
           var b=(at&&at.closest&&at.closest('button, [data-cmd], .md-item, .tb-btn'))||at;
-          log('도구 모음 터치: 닿은 요소 '+tag(b)+((b&&b.dataset&&b.dataset.cmd)?' ['+b.dataset.cmd+']':'')+(b&&b.title?' "'+b.title+'"':'')+(tg!==at?' / 이벤트 대상 '+tag(tg):'')+' @'+Math.round(t.clientX)+','+Math.round(t.clientY)+(t.touchType==='stylus'?' (Pencil)':''));
+          log('도구 모음 터치: 닿은 요소 '+tag(b)+((b&&b.dataset&&b.dataset.cmd)?' ['+b.dataset.cmd+']':'')+(b&&b.title?' "'+b.title+'"':'')+(tg!==at?' / 이벤트 대상 '+tag(tg):'')+' @'+Math.round(t.clientX)+','+Math.round(t.clientY)+(t.touchType==='stylus'?' (Pencil)':'')+(tDown.sb&&window.__iosProbe?' · 눌렀을 때 선택 글자수 '+window.__iosProbe():''));
         }
       },{capture:true,passive:true});
       document.addEventListener('touchend',function(e){
         var t=e.changedTouches[0], d=tDown; tDown=null;
+        if(t&&d&&d.sb&&Math.abs(t.clientX-d.x)<=12&&Math.abs(t.clientY-d.y)<=12){
+          var sb=d.sb;   // 설정 › 진단: did the editor take the press? (its state class / pressed flag change when a format is switched)
+          setTimeout(function(){
+            log('서식 단추 '+(sb.id||tag(sb))+' 눌린 뒤: 클래스 "'+String(sb.className)+'"'+(sb.getAttribute&&sb.getAttribute('aria-pressed')!==null?' aria-pressed='+sb.getAttribute('aria-pressed'):'')+(window.__iosProbe?' · 선택 글자수 '+window.__iosProbe():''));
+          },350);
+        }
         if(!t||!d||!d.hit) return;
         if(Math.abs(t.clientX-d.x)>12||Math.abs(t.clientY-d.y)>12) return;
         ribbonAct(d.hit,'터치');
