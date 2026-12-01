@@ -25,7 +25,7 @@ iosHWP/
   AIStore.swift              AI 설정(키체인) + 웹에 줄 ai-settings
   Dictation.swift            Apple 음성 인식
   SettingsView.swift         설정 화면: 저장 위치, AI, 받아쓰기 안내
-project.yml                  XcodeGen (iOS 16+, iPhone+iPad, 번들 id com.mrnoh99.ioshwp, iCloud 컨테이너 iCloud.com.mrnoh99.ioshwp)
+project.yml                  XcodeGen (iOS 16+, iPad 전용, 번들 id com.mrnoh99.ioshwp, iCloud 컨테이너 iCloud.com.mrnoh99.ioshwp)
 .github/workflows/ios.yml    CI (macos-latest; macos-14는 이 계정에서 지원 안 됨)
 ```
 

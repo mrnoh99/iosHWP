@@ -1,6 +1,6 @@
 # iosHWP
 
-iPad / iPhone 한글(HWP · HWPX) 문서 앱. AllEditor의 한글 편집기(이음오피스 한글 편집기 + rhwp 엔진)를 단독 앱으로 떼어 낸 것입니다.
+iPad 전용 한글(HWP · HWPX) 문서 앱. AllEditor의 한글 편집기(이음오피스 한글 편집기 + rhwp 엔진)를 단독 앱으로 떼어 낸 것입니다.
 
 Developed by JaiSung NOH MD 2026
 
