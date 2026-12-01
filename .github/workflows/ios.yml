@@ -27,7 +27,7 @@ jobs:
           xcodebuild -project iosHWP.xcodeproj -scheme iosHWP \
             -destination 'generic/platform=iOS Simulator' CODE_SIGNING_ALLOWED=NO build 2>&1 | tee "$RUNNER_TEMP/build.log" | tail -n 40 \
             || { grep -E "error:" "$RUNNER_TEMP/build.log" | sort -u | head -30 | while read -r l; do echo "::error title=xcodebuild::$(echo "$l" | cut -c1-900)"; done; exit 1; }
-      - name: Commit the generated project (main, and the claude/ dev branches: runs on main were not getting a runner)
+      - name: Commit the generated project (main and the claude dev branches)
         if: github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/heads/claude/')
         run: |
           git config user.name "github-actions[bot]"
