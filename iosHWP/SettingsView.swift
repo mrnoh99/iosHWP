@@ -43,6 +43,10 @@ struct SettingsView: View {
                     if AIStore.hasKey(provider) { Button("저장된 키 지우기", role: .destructive) { AIStore.setApiKey(provider, ""); key = ""; changed() } }
                 } header: { Text("AI 연결") } footer: { Text("AI는 처음에 꺼져 있습니다. 켜면 편집기에 AI 패널이 나타납니다. 키는 이 기기의 키체인에만 저장되고, AI를 켰을 때만 편집기로 전달됩니다. 편집 중인 문서의 내용이 고른 서비스로 보내지기 전에는 서비스마다 한 번 확인을 묻습니다.") }
 
+                Section {
+                    NavigationLink("백업 보기 · 복원") { BackupsView() }
+                } header: { Text("백업") } footer: { Text("문서를 처음 저장하기 전에 원본이 자동으로 보관됩니다(최근 20개). 열려 있는 문서를 복원했다면 닫았다가 다시 여세요.") }
+
                 Section("받아쓰기") { Text("편집기 오른쪽 아래의 마이크 버튼을 누르고 말하면, 다시 눌렀을 때 커서 자리에 글이 들어갑니다. 처음에는 마이크와 음성 인식을 허용해 주세요.").font(.callout).foregroundStyle(.secondary) }
             }
             .navigationTitle("설정")

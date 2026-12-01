@@ -61,6 +61,13 @@ final class ExternalFiles {
         return u
     }
 
+    /// the id of the entry whose file is `url` (nil if it is not one of ours)
+    func id(for url: URL) -> String? {
+        let p = url.standardizedFileURL.resolvingSymlinksInPath().path
+        lock.lock(); defer { lock.unlock() }
+        return live.first { $0.value.standardizedFileURL.resolvingSymlinksInPath().path == p }?.key
+    }
+
     func isExternal(_ url: URL) -> Bool {
         let p = url.standardizedFileURL.resolvingSymlinksInPath().path
         lock.lock(); defer { lock.unlock() }

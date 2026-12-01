@@ -71,6 +71,7 @@ PDF 렌더(`AEPdf`), 홈/탭/설정 웹 화면 전체(대신 네이티브 목록
 
 ## 5. 다음 할 일 (우선순위)
 
+0. 백업 화면: 설정 › 백업 보기·복원(`BackupsView.swift`). 백업마다 원래 위치 메모(`.json`)를 함께 두고(`Backup.swift`), 복원은 지금 내용을 먼저 백업한 뒤 원래 자리에 쓴다(외부 파일은 제자리 쓰기). 메모 없는 옛 백업은 내보내기만 된다.
 0. `.hwp` 저장 보정을 Swift로 옮김(방법 B, ieumoffice `src-tauri/src/hwp/` 참고). 1단계 `HwpContainer.swift`(OLE2 읽기, FileHeader 판정, 암호·배포용 .hwp 저장 거절), 2단계 `HwpRecords.swift`(raw deflate + 레코드 파싱), 3단계 `CompoundWriter.swift`(OLE2 쓰기) + `HwpFixes.swift`(구역 꼬리·미지 필드 종류 복원). `OfficeScheme.write`가 덮어쓰기 직전의 파일을 기준으로 보정하고, 되읽기 검증이 실패하면 편집기가 쓴 바이트를 그대로 저장한다. 알고리즘은 이음 샘플 .hwp 13개로 Python에서 검증(쓰기는 olefile로도 읽힘, 꼬리 복원은 3개에서 구역 바이트 일치). Swift 코드는 CI 컴파일만 확인, 실기기 미확인. 아직: 탭 폭·미리보기 갱신(엔진 측정값 필요), HWPX 암호 판정.
 
 1. 사용자가 실기기에서 §3을 확인하고 §6에 결과를 적는다. 실패가 나오면 위험 순서대로 원인을 좁힌다.
