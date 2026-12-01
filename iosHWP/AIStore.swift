@@ -44,11 +44,16 @@ enum AIStore {
     }
     static func hasKey(_ id: String) -> Bool { !apiKey(id).isEmpty }
 
-    /// AEAi.get: what the settings show (no keys)
+    /// AEAi.get: what the settings show (no keys). Same shape as AllEditor's office.rs (`AiSnapshot` in native-files.ts):
+    /// `configuredProviders` is {id: {hasKey, models}}.
     static func snapshot() -> [String: Any] {
-        var models: [String: String] = [:], configured: [String] = []
-        for p in AIProviders.all { models[p.id] = model(p.id); if hasKey(p.id) { configured.append(p.id) } }
-        return ["selectedProvider": provider, "modelByProvider": models, "configuredProviders": configured]
+        var models: [String: String] = [:], configured: [String: Any] = [:]
+        for p in AIProviders.all {
+            models[p.id] = model(p.id)
+            configured[p.id] = ["hasKey": hasKey(p.id), "models": [String]()] as [String: Any]
+        }
+        return ["selectedProvider": provider, "modelByProvider": models, "configuredProviders": configured,
+                "chatgptVisible": false, "subscriptionNoticeVersion": 0]
     }
 
     /// AEAi.set: `apiKey` absent keeps the stored key, an empty string removes it
