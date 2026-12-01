@@ -78,6 +78,8 @@ project.yml                  XcodeGen (iOS 16+, iPad 전용, 번들 id com.mrnoh
 
 **리본·도구 모음 탭 보정.** 리본/도구 모음 단추는 명령을 `mousedown`에서 실행하는데, iOS는 탭을 항상 마우스 이벤트로 바꾸지는 않는다(페이지가 포인터 도착에 반응하면 첫 탭을 "마우스 올림"으로만 보고 눌림을 보내지 않는 알려진 동작). `clipboardScript` 2c: `#menu-bar,#icon-toolbar,#style-bar,#ae-ribbon,.ae-sub-pop,.menu-dropdown` 안의 탭(12px·600ms 이내)이 끝나고 260ms 안에 신뢰된 `mousedown`이 안 오면 앱이 그 자리 요소에 `mousedown/mouseup/click`을 보내고(진단: `도구 모음 탭이 마우스 눌림이 되지 않아 앱이 대신 보냄`), 늦게 온 진짜 이벤트는 800ms 동안 막아 두 번 실행을 피한다. 입력창·select·편집 가능 요소는 제외. 복사·붙이기 단추는 먼저 직접 경로(`ribbonAct`)가 처리한다.
 
+**Pencil = 마우스 (전체 화면).** `pencilScript`(모든 프레임): ① 문서(`#scroll-container`·눈금자): Pencil 터치를 `mousedown/move/up/click(dblclick)`으로 바꾼다. **누름은 0.5초 보류**한다 — 가만히 들고 있으면 마우스 오른쪽 클릭처럼 앱 메뉴(복사/잘라내기/붙이기/모두 선택)를 띄우고 **선택을 유지**한다(선택이 없으면 먼저 캐럿을 놓음). 탭은 뗄 때, 끌기는 6px 움직일 때 누름을 보낸다. 끌기·두 번 탭으로 선택이 생기면 뗀 자리에 메뉴. ② 그 밖(AI 패널의 글, 입력창): 글 위를 끌면 마우스처럼 선택(`caretRangeFromPoint`+`Selection.extend`, 스크롤 안 함), 가만히 들고 있으면 메뉴, 두 번 탭은 낱말 선택(입력창은 `setSelectionRange`, 글은 `Selection.modify`)+메뉴. 입력창의 단순 탭·끌기는 시스템에 맡긴다(포커스·캐럿·Scribble). 단추·링크·도구 모음·PDF 페이지는 건드리지 않는다. 메뉴 요청은 `{action:'editmenu',x,y,ctx:'editor'|'dom'}`이고 `HwpWebController.menuOnPage`가 ctx를 기억해 메뉴 동작을 가른다: `editor` → `execCommand`(편집기), `dom` → `__iosDomCopy/Paste/SelectAll`(`clipboardScript` 2a; 입력창 선택·`getSelection()` 글 복사, 입력창에 `insertText`로 붙이기). 손가락은 건드리지 않는다. **이 변경은 CI가 막힌 동안 올려 Swift가 컴파일 검증되지 않았다**(메뉴 코드의 작은 변경) — CI가 돌아오면 가장 먼저 확인할 것.
+
 ## 3. 알려진 위험 (실기기에서 먼저 볼 것, 위험한 순서)
 
 1. **사용자 지정 스킴의 POST 본문.** `WKURLSchemeTask.request.httpBody`는 `fetch`의 본문이 비어 올 수 있어 `httpBodyStream`도 읽도록 했지만(`OfficeScheme.body(of:)`) 실기기에서 검증 못 했습니다. 큰 문서를 저장해 파일이 온전한지 먼저 확인할 것. 도착하지 않으면 청크/쿼리 방식(`writeFileRaw` 대신)으로 바꿔야 합니다. (AllEditor의 Tauri/wry는 되는 것으로 확인됨 — 같은 WebKit 경로)

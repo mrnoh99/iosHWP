@@ -15,6 +15,7 @@ final class HwpWebController: UIViewController, WKUIDelegate, WKNavigationDelega
     private var listening = false
     private var editMenu: UIEditMenuInteraction?
     private var menuFrame: WKFrameInfo?
+    private var menuOnPage = true       // the menu was opened on the document (the editor) or on other text / a field
     var onClose: (() -> Void)?
     /// the chip "다른 문서로 만들기" was pressed in this editor
     var onGenerate: (() -> Void)?
@@ -86,26 +87,40 @@ final class HwpWebController: UIViewController, WKUIDelegate, WKNavigationDelega
     }
 
     /// Apple Pencil as a mouse. The editor takes its input from mouse events; iOS makes them only for a tap, never for a
-    /// drag, and makes the Pencil scroll. A Pencil touch that starts on the page area (#scroll-container: the pages and the
-    /// handles drawn over a picture or a table) or a canvas (the rulers) becomes
-    /// mousedown / mousemove / mouseup / click (and dblclick) at the tip, the touch is not scrolled, and the Pencil's pointer
-    /// events say "mouse" (some of the editor's handles only answer a mouse). Fingers are not touched: they scroll.
+    /// drag, and makes the Pencil scroll. So:
+    ///  · on the page (#scroll-container, the rulers): a Pencil touch becomes mousedown / mousemove / mouseup / click (dblclick). The press
+    ///    is held back for half a second: a still Pencil that is held shows the app's edit menu (a mouse's right click) with the selection
+    ///    kept; a tap or a drag sends the press at once. The Pencil's pointer events say "mouse".
+    ///  · elsewhere (the AI panel, text fields): a drag over text selects it as a mouse does, a held Pencil shows the menu, two taps select
+    ///    the word; a plain tap is left to the system (focus, caret). Buttons, links and the tool areas are left alone.
+    /// Fingers are not touched: they scroll, and the system's own menus are theirs.
     static let pencilScript = """
     (function(){
       if(window.__iosPencil) return; window.__iosPencil=true;
+      var post=function(a){try{window.webkit.messageHandlers.iosHWP.postMessage(a)}catch(_){}};
+      var log=function(m){post({action:'log',text:String(m)})};
+      function absPt(x,y){ var w=window; try{ while(w!==w.top&&w.frameElement){ var r=w.frameElement.getBoundingClientRect(); x+=r.left; y+=r.top; w=w.parent } }catch(_){} return [x,y]; }
+      function menuAt(x,y,ctx){ var p=absPt(x,y); post({action:'editmenu',x:p[0],y:p[1],ctx:ctx}) }
+      function descr(el){ return el?((el.tagName||'?').toLowerCase()+(el.id?'#'+el.id:'')):'-' }
       // the pointer events of the Pencil are those of a mouse (the rulers' pins only start for a mouse)
       ['pointerdown','pointermove','pointerup','pointercancel'].forEach(function(n){
         window.addEventListener(n,function(e){
           if(e.pointerType==='pen'){ try{ e.__iosPen=true; Object.defineProperty(e,'pointerType',{value:'mouse'}) }catch(_){} }
         },true);
       });
-      var cur=null, last={t:0,x:0,y:0,n:0}, hover=null;
+      var cur=null, dom=null, last={t:0,x:0,y:0,n:0}, domLast={t:0,x:0,y:0}, hover=null;
       function at(x,y){ return document.elementFromPoint(x,y)||document.body; }
       function fire(type,el,t,buttons,detail){
         var ev=new MouseEvent(type,{bubbles:true,cancelable:true,composed:true,view:window,clientX:t.clientX,clientY:t.clientY,
           screenX:t.screenX,screenY:t.screenY,button:0,buttons:buttons,detail:detail||1});
         el.dispatchEvent(ev); return ev;
       }
+      function pt(c){ return {clientX:c.x,clientY:c.y,screenX:c.sx,screenY:c.sy}; }
+      function inEditor(el){ return !!(el&&el.closest&&el.closest('canvas, #scroll-container')) }
+      function interactive(el){
+        return !!(el&&el.closest&&el.closest('button, a, select, summary, [role=button], .tb-btn, #menu-bar, #icon-toolbar, #style-bar, #ae-ribbon, .ae-sub-pop, .menu-dropdown, #ae-ai-toggle'));
+      }
+      function fieldOf(el){ return el&&el.closest?el.closest('textarea, input[type=text], input[type=search], input:not([type])'):null }
       // hover: the Pencil held just above the screen (no contact) moves the mouse pointer: the editor's pointer logic
       // (the cursor over a handle, what is under it) follows it
       window.addEventListener('pointermove',function(e){
@@ -115,34 +130,39 @@ final class HwpWebController: UIViewController, WKUIDelegate, WKNavigationDelega
         requestAnimationFrame(function(){
           var h=hover; hover=null; if(!h||cur) return;
           var el=at(h.x,h.y);
-          if(!(el&&el.closest&&el.closest('canvas, #scroll-container'))||document.querySelector('.pdf-page')) return;
+          if(!inEditor(el)||document.querySelector('.pdf-page')) return;
           fire('mousemove',el,{clientX:h.x,clientY:h.y,screenX:h.sx,screenY:h.sy},0,0);
         });
       },true);
       function stylus(list){ for(var i=0;i<list.length;i++){ if(list[i].touchType==='stylus') return list[i]; } return null; }
       function find(list,id){ for(var i=0;i<list.length;i++){ if(list[i].identifier===id) return list[i]; } return null; }
-      document.addEventListener('touchstart',function(e){
-        if(cur) return;
-        var t=stylus(e.changedTouches); if(!t) return;
-        var el=e.target;
-        if(!(el&&el.closest&&el.closest('canvas, #scroll-container'))||document.querySelector('.pdf-page')) return;   // the page area (its object handles too) and the rulers; the PDF pen is left alone
+
+      // ---- the page ------------------------------------------------------------------------------------------------------
+      function press(){ if(!cur||cur.down) return; cur.down=true; fire('mousedown',cur.el,pt(cur),1,cur.n); }
+      function startEditor(e,t,el){
         e.preventDefault();
         var now=Date.now(), near=Math.abs(t.clientX-last.x)<12&&Math.abs(t.clientY-last.y)<12&&now-last.t<400;
         var n=near?last.n+1:1;
-        cur={id:t.identifier,x:t.clientX,y:t.clientY,moved:false,n:n,el:at(t.clientX,t.clientY)};
-        try{ window.webkit.messageHandlers.iosHWP.postMessage({action:'log',text:'Pencil 눌림: '+((cur.el.tagName||'?').toLowerCase()+(cur.el.id?'#'+cur.el.id:''))+' '+Math.round(t.clientX)+','+Math.round(t.clientY)+' 횟수 '+n}) }catch(_){}
-        fire('mousedown',cur.el,t,1,n);
-      },{capture:true,passive:false});
-      document.addEventListener('touchmove',function(e){
-        if(!cur) return; var t=find(e.changedTouches,cur.id); if(!t) return;
+        cur={id:t.identifier,x:t.clientX,y:t.clientY,sx:t.screenX,sy:t.screenY,moved:false,n:n,el:at(t.clientX,t.clientY),down:false,held:false,released:false};
+        log('Pencil 눌림: '+descr(cur.el)+' '+Math.round(t.clientX)+','+Math.round(t.clientY)+' 횟수 '+n);
+        // held still: the menu (a right click), the selection kept; with nothing selected the caret goes under the pen first
+        cur.timer=setTimeout(function(){
+          if(!cur||cur.down||cur.moved) return;
+          cur.held=true;
+          var sel=window.__iosProbe?window.__iosProbe():-1;
+          if(sel<=0){ press(); fire('mouseup',cur.el,pt(cur),0,cur.n); cur.released=true; }
+          log('Pencil 길게 누름: 메뉴 (선택 글자수 '+sel+')');
+          menuAt(cur.x,cur.y,'editor');
+        },500);
+      }
+      function editorEnd(e,cancelled){
+        var t=find(e.changedTouches,cur.id); if(!t) return;
         e.preventDefault();
-        if(Math.abs(t.clientX-cur.x)>=6||Math.abs(t.clientY-cur.y)>=6) cur.moved=true;
-        fire('mousemove',at(t.clientX,t.clientY),t,1,0);
-      },{capture:true,passive:false});
-      function end(e,cancelled){
-        if(!cur) return; var t=find(e.changedTouches,cur.id); if(!t) return;
-        e.preventDefault();
-        var el=at(t.clientX,t.clientY), c=cur; cur=null;
+        clearTimeout(cur.timer);
+        var c=cur; cur=null;
+        if(c.held){ if(c.down&&!c.released) fire('mouseup',at(t.clientX,t.clientY),t,0,c.n); return; }   // the menu is up: no click
+        if(!c.down){ c.down=true; fire('mousedown',c.el,pt(c),1,c.n); }
+        var el=at(t.clientX,t.clientY);
         fire('mouseup',el,t,0,c.n);
         if(!cancelled&&!c.moved){
           fire('click',el,t,0,c.n);
@@ -151,18 +171,89 @@ final class HwpWebController: UIViewController, WKUIDelegate, WKNavigationDelega
         } else { last={t:0,x:0,y:0,n:0}; }
         var upX=t.clientX, upY=t.clientY;
         setTimeout(function(){   // for 설정 › 진단: is something selected now? and, as on iOS, the edit menu comes where the selection was made
-          try{ var n=window.__iosProbe?window.__iosProbe():-2, post=function(a){window.webkit.messageHandlers.iosHWP.postMessage(a)};
-            post({action:'log',text:'Pencil 뗌: 끌기='+c.moved+(c.n>1?' 횟수 '+c.n:'')+' → 선택 글자수 '+n});
-            if(n>0&&(c.moved||c.n>=2)){
-              var x=upX, y=upY, w=window;
-              try{ while(w!==w.top&&w.frameElement){ var r=w.frameElement.getBoundingClientRect(); x+=r.left; y+=r.top; w=w.parent } }catch(_){}
-              post({action:'editmenu',x:x,y:y});
-            }
+          try{ var n=window.__iosProbe?window.__iosProbe():-2;
+            log('Pencil 뗌: 끌기='+c.moved+(c.n>1?' 횟수 '+c.n:'')+' → 선택 글자수 '+n);
+            if(n>0&&(c.moved||c.n>=2)) menuAt(upX,upY,'editor');
           }catch(_){}
         },200);
       }
-      document.addEventListener('touchend',function(e){end(e,false)},{capture:true,passive:false});
-      document.addEventListener('touchcancel',function(e){end(e,true)},{capture:true,passive:false});
+
+      // ---- the rest of the page: the AI panel, text fields ----------------------------------------------------------------
+      function startDom(t,el){
+        dom={id:t.identifier,x:t.clientX,y:t.clientY,moved:false,held:false,sel:false,field:fieldOf(el)};
+        dom.timer=setTimeout(function(){
+          if(!dom||dom.moved) return;
+          dom.held=true;
+          if(dom.field){ try{ dom.field.focus() }catch(_){} }
+          log('Pencil 길게 누름(글·입력창): '+descr(el));
+          menuAt(dom.x,dom.y,'dom');
+        },500);
+      }
+      function selectWordDom(d,x,y){
+        if(d.field){
+          var f=d.field, v=String(f.value||''), pos=f.selectionStart;
+          if(typeof pos!=='number') return false;
+          var i=pos, j=pos; while(i>0&&/\\S/.test(v.charAt(i-1))) i--; while(j<v.length&&/\\S/.test(v.charAt(j))) j++;
+          if(j<=i) return false; f.setSelectionRange(i,j); return true;
+        }
+        var r=document.caretRangeFromPoint?document.caretRangeFromPoint(x,y):null; if(!r) return false;
+        var s=window.getSelection(); s.removeAllRanges(); s.collapse(r.startContainer,r.startOffset);
+        try{ s.modify('move','backward','word'); s.modify('extend','forward','word'); }catch(_){ return false }
+        return !s.isCollapsed;
+      }
+      function domEnd(e){
+        var t=find(e.changedTouches,dom.id); if(!t) return;
+        clearTimeout(dom.timer);
+        var d=dom; dom=null;
+        if(d.held) return;
+        var x=t.clientX, y=t.clientY;
+        if(d.sel){ var s=window.getSelection(); if(s&&!s.isCollapsed){ log('Pencil 끌기(글) 선택 '+String(s).length+'자'); menuAt(x,y,'dom'); } return; }
+        if(d.moved) return;
+        var now=Date.now(), near=Math.abs(x-domLast.x)<14&&Math.abs(y-domLast.y)<14&&now-domLast.t<400;
+        domLast={t:near?0:now,x:x,y:y};
+        if(near){ setTimeout(function(){ if(selectWordDom(d,x,y)){ log('Pencil 두 번 탭(글·입력창): 낱말 선택'); menuAt(x,y,'dom'); } },120); }
+      }
+
+      document.addEventListener('touchstart',function(e){
+        if(cur||dom) return;
+        var t=stylus(e.changedTouches); if(!t) return;
+        if(document.querySelector('.pdf-page')) return;             // the PDF pen is left alone
+        var el=e.target;
+        if(inEditor(el)) return startEditor(e,t,el);
+        if(interactive(el)) return;
+        startDom(t,el);                                              // not prevented: a tap keeps its system behaviour
+      },{capture:true,passive:false});
+      document.addEventListener('touchmove',function(e){
+        if(cur){
+          var t=find(e.changedTouches,cur.id); if(!t) return;
+          e.preventDefault();
+          if(cur.held) return;
+          if(!cur.moved&&(Math.abs(t.clientX-cur.x)>=6||Math.abs(t.clientY-cur.y)>=6)){ cur.moved=true; clearTimeout(cur.timer); press(); }
+          if(cur.moved) fire('mousemove',at(t.clientX,t.clientY),t,1,0);
+          return;
+        }
+        if(dom){
+          var u=find(e.changedTouches,dom.id); if(!u||dom.held) return;
+          if(!dom.moved&&Math.abs(u.clientX-dom.x)<8&&Math.abs(u.clientY-dom.y)<8) return;
+          if(!dom.moved){
+            dom.moved=true; clearTimeout(dom.timer);
+            if(dom.field) return;                                    // in a text field the system keeps its own handling
+            var r=document.caretRangeFromPoint?document.caretRangeFromPoint(dom.x,dom.y):null;
+            if(r){ var s=window.getSelection(); s.removeAllRanges(); s.collapse(r.startContainer,r.startOffset); dom.sel=true; }
+          }
+          if(dom.sel){                                               // a drag over text selects, as with a mouse (and does not scroll)
+            e.preventDefault();
+            var r2=document.caretRangeFromPoint(u.clientX,u.clientY);
+            if(r2){ try{ window.getSelection().extend(r2.startContainer,r2.startOffset) }catch(_){} }
+          }
+        }
+      },{capture:true,passive:false});
+      function onEnd(e,cancelled){
+        if(cur) editorEnd(e,cancelled);
+        else if(dom){ if(cancelled){ clearTimeout(dom.timer); dom=null; } else domEnd(e); }
+      }
+      document.addEventListener('touchend',function(e){onEnd(e,false)},{capture:true,passive:false});
+      document.addEventListener('touchcancel',function(e){onEnd(e,true)},{capture:true,passive:false});
     })();
     """
 
@@ -276,6 +367,39 @@ final class HwpWebController: UIViewController, WKUIDelegate, WKNavigationDelega
           return ex?ex(cmd,ui,val):false;
         }
         return ex?ex(cmd,ui,val):false;
+      };
+
+      // 2a. copy / cut / paste / select all for what is not the editor (a text field, text of the AI panel): after a Pencil press-and-hold
+      //     the app's menu runs these (the editor's own are the execCommand ones above)
+      function activeField(){
+        var ae=document.activeElement;
+        return (ae&&(ae.tagName==='TEXTAREA'||ae.tagName==='INPUT')&&typeof ae.selectionStart==='number')?ae:null;
+      }
+      function domSelectionText(){
+        var f=activeField();
+        if(f&&f.selectionStart!==f.selectionEnd) return f.value.slice(f.selectionStart,f.selectionEnd);
+        var s=window.getSelection(); return s?String(s.toString()):'';
+      }
+      window.__iosDomCopy=function(cut){
+        var t=domSelectionText();
+        if(!t){ log('복사(글·입력창): 선택 없음'); return false; }
+        post({action:'copy',text:t});
+        log((cut?'잘라내기':'복사')+'(글·입력창): 글 '+t.length+'자');
+        if(cut&&activeField()&&activeField().selectionStart!==activeField().selectionEnd&&ex) ex('delete');
+        return true;
+      };
+      window.__iosDomPaste=function(){
+        ask({action:'paste'}).then(function(r){
+          var t=(r&&r.text)||''; if(!t){ log('붙이기(입력창): 클립보드가 비어 있음'); return; }
+          var ae=document.activeElement;
+          if(ae&&(ae.tagName==='TEXTAREA'||ae.tagName==='INPUT'||ae.isContentEditable)&&ex){ ex('insertText',false,t); log('붙이기(입력창): 글 '+t.length+'자 → '+tag(ae)); }
+          else log('붙이기: 입력창이 아님 ('+tag(ae)+')');
+        },function(err){ log('붙이기 실패: '+err) });
+      };
+      window.__iosDomSelectAll=function(){
+        var f=activeField();
+        if(f){ f.select(); return; }
+        var s=window.getSelection(); if(s&&document.body) s.selectAllChildren(document.body);
       };
 
       // 2b. the ribbon's 복사 / 잘라내기 / 붙이기 buttons run their command on a mouse press, which a tap on an iPad did not
@@ -439,6 +563,7 @@ final class HwpWebController: UIViewController, WKUIDelegate, WKNavigationDelega
             // the app shows its own edit menu there
             guard let x = (m["x"] as? NSNumber)?.doubleValue, let y = (m["y"] as? NSNumber)?.doubleValue else { return }
             menuFrame = message.frameInfo
+            menuOnPage = ((m["ctx"] as? String) ?? "editor") != "dom"
             editMenu?.presentEditMenu(with: UIEditMenuConfiguration(identifier: nil, sourcePoint: CGPoint(x: x, y: y)))
             return
         }
@@ -461,15 +586,19 @@ final class HwpWebController: UIViewController, WKUIDelegate, WKNavigationDelega
 
     func editMenuInteraction(_ interaction: UIEditMenuInteraction, menuFor configuration: UIEditMenuConfiguration, suggestedActions: [UIMenuElement]) -> UIMenu? {
         let hasText = UIPasteboard.general.hasStrings
+        let onPage = menuOnPage       // the editor's own commands, or those for other text and fields (AI panel, inputs)
+        func run(_ title: String, page: String, other: String) -> UIAction {
+            UIAction(title: title) { [weak self] _ in
+                DiagLog.shared.add("메뉴: \(title)" + (onPage ? "" : " (글·입력창)"))
+                self?.runInPage(onPage ? page : other)
+            }
+        }
         var actions: [UIMenuElement] = [
-            UIAction(title: "복사") { [weak self] _ in DiagLog.shared.add("메뉴: 복사"); self?.runInPage("document.execCommand('copy')") },
-            UIAction(title: "잘라내기") { [weak self] _ in DiagLog.shared.add("메뉴: 잘라내기"); self?.runInPage("document.execCommand('cut')") },
+            run("복사", page: "document.execCommand('copy')", other: "window.__iosDomCopy&&window.__iosDomCopy(false)"),
+            run("잘라내기", page: "document.execCommand('cut')", other: "window.__iosDomCopy&&window.__iosDomCopy(true)"),
         ]
-        if hasText { actions.append(UIAction(title: "붙이기") { [weak self] _ in DiagLog.shared.add("메뉴: 붙이기"); self?.runInPage("document.execCommand('paste')") }) }
-        actions.append(UIAction(title: "모두 선택") { [weak self] _ in
-            DiagLog.shared.add("메뉴: 모두 선택")
-            self?.runInPage("window.__iosSelectAll&&window.__iosSelectAll()")
-        })
+        if hasText { actions.append(run("붙이기", page: "document.execCommand('paste')", other: "window.__iosDomPaste&&window.__iosDomPaste()")) }
+        actions.append(run("모두 선택", page: "window.__iosSelectAll&&window.__iosSelectAll()", other: "window.__iosDomSelectAll&&window.__iosDomSelectAll()"))
         return UIMenu(children: actions)
     }
 
