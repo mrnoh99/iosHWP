@@ -36,6 +36,8 @@ final class HwpWebController: UIViewController, WKUIDelegate, WKNavigationDelega
         let ucc = WKUserContentController()
         ucc.add(self, name: "iosHWP")
         ucc.addUserScript(WKUserScript(source: "window.addEventListener('message',function(e){var d=e.data;if(d&&d.type==='ae-open-settings'){window.webkit.messageHandlers.iosHWP.postMessage({action:'settings'})}})", injectionTime: .atDocumentStart, forMainFrameOnly: true))
+        // the editor's own round ⌂ button (bottom left, over the AI panel's input): the home tab replaces it
+        ucc.addUserScript(WKUserScript(source: "(function(){var s=document.createElement('style');s.textContent='#ae-home{display:none!important}';(document.head||document.documentElement).appendChild(s)})()", injectionTime: .atDocumentStart, forMainFrameOnly: true))
         // AI off by default, and a question before document content is sent to an AI service (AIGuard.swift)
         ucc.addUserScript(WKUserScript(source: AIGuard.source(enabled: AIStore.enabled), injectionTime: .atDocumentStart, forMainFrameOnly: false))
         cfg.userContentController = ucc
