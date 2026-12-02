@@ -474,6 +474,43 @@ final class HwpWebController: UIViewController, WKUIDelegate, WKNavigationDelega
           ov.appendChild(box); (document.body||document.documentElement).appendChild(ov);
         };
       }catch(e){}
+      // 내려받기: a menu command that "downloads" a file (export to HTML or Word, save as another format) makes a blob link with a download
+      // name and clicks it. A web view does nothing with that; the file is handed to the app instead, which offers it in the share sheet
+      // (save to Files, AirDrop, mail, ...).
+      try{
+        var aClick=HTMLAnchorElement.prototype.click;
+        var sendBlob=function(a){
+          var href=a.href, name=a.getAttribute('download')||'document';
+          log('내려받기 요청: '+name);
+          fetch(href).then(function(r){ return r.blob() }).then(function(b){
+            return new Promise(function(res,rej){ var fr=new FileReader(); fr.onload=function(){ res(String(fr.result).split(',')[1]||'') }; fr.onerror=function(){ rej(fr.error) }; fr.readAsDataURL(b) });
+          }).then(function(b64){
+            return fetch('office://localhost/__ae/AEShare/share',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({name:name,data:b64})});
+          }).then(function(r){ log('내려받기 공유창: '+(r&&r.ok?'열림':'실패 '+(r&&r.status))) }).catch(function(e){ log('내려받기 실패: '+(e&&e.message||e)) });
+        };
+        HTMLAnchorElement.prototype.click=function(){
+          if(this.hasAttribute('download')&&/^blob:/.test(this.href)){ sendBlob(this); return; }
+          return aClick.apply(this,arguments);
+        };
+        document.addEventListener('click',function(e){
+          var a=e.target&&e.target.closest?e.target.closest('a[download]'):null;
+          if(a&&/^blob:/.test(a.href)&&!e.defaultPrevented){ e.preventDefault(); sendBlob(a); }
+        },true);
+      }catch(e){}
+      // 인쇄: window.print() does nothing in a web view. The page that is to be printed (the menu draws it into a hidden frame and calls
+      // print() there) is sent to the app, which opens the iPad's print dialog for it. Canvases become pictures first.
+      try{
+        window.print=function(){
+          try{
+            var doc=document, clone=doc.documentElement.cloneNode(true);
+            var cs=doc.querySelectorAll('canvas'), cc=clone.querySelectorAll('canvas');
+            for(var i=0;i<cs.length&&i<cc.length;i++){ try{ var im=doc.createElement('img'); im.src=cs[i].toDataURL('image/png'); im.style.cssText=cs[i].style.cssText; im.width=cs[i].width; im.height=cs[i].height; cc[i].parentNode.replaceChild(im,cc[i]) }catch(e){} }
+            var html='<!doctype html>'+clone.outerHTML;
+            log('인쇄 요청: '+Math.round(html.length/1024)+'KB, 그림 '+cs.length+'개');
+            post({action:'print',html:html,title:doc.title||'문서'});
+          }catch(e){ log('인쇄 요청 실패: '+(e&&e.message||e)) }
+        };
+      }catch(e){}
       var wasPlacing=false;
       setInterval(function(){
         var sc=document.getElementById('scroll-container'), on=!!(sc&&sc.style&&sc.style.cursor==='crosshair');
@@ -818,6 +855,7 @@ final class HwpWebController: UIViewController, WKUIDelegate, WKNavigationDelega
         guard let m = message.body as? [String: Any] else { return }
         if (m["action"] as? String) == "log" { if let t = m["text"] as? String { DiagLog.shared.add(t) }; return }
         if (m["action"] as? String) == "generate" { onGenerate?(); return }
+        if (m["action"] as? String) == "print" { printHtml((m["html"] as? String) ?? "", title: (m["title"] as? String) ?? "문서"); return }
         if (m["action"] as? String) == "copy" {
             // text and, when the editor gives it, the formatting (HTML). Writing both in one item can fail without a word, and then
             // the pasteboard keeps what was copied before: so what was written is read back, and the plain text alone is the fallback.
@@ -1164,6 +1202,32 @@ final class HwpWebController: UIViewController, WKUIDelegate, WKNavigationDelega
     func documentPicker(_ controller: UIDocumentPickerViewController, didPickDocumentsAt urls: [URL]) { pickCompletion?(urls.first); pickCompletion = nil }
     func documentPickerWasCancelled(_ controller: UIDocumentPickerViewController) { pickCompletion?(nil); pickCompletion = nil }
 
+    /// the document the menu's print command drew: shown in an off-screen web view and given to the iPad's print dialog
+    private var printView: WKWebView?
+    private func printHtml(_ html: String, title: String) {
+        guard !html.isEmpty else { DiagLog.shared.add("인쇄: 내용이 비어 있음"); return }
+        let cfg = WKWebViewConfiguration()
+        cfg.setURLSchemeHandler(scheme, forURLScheme: "office")
+        cfg.setURLSchemeHandler(scheme, forURLScheme: "genoffice-app")
+        let wv = WKWebView(frame: CGRect(x: 0, y: 0, width: 612, height: 792), configuration: cfg)
+        wv.navigationDelegate = PrintLoader.shared
+        PrintLoader.shared.onDone = { [weak self] ok in
+            guard let self, let wv = self.printView else { return }
+            DiagLog.shared.add("인쇄 문서 준비: \(ok ? "완료" : "실패")")
+            let info = UIPrintInfo(dictionary: nil); info.outputType = .general; info.jobName = title
+            let pc = UIPrintInteractionController.shared
+            pc.printInfo = info
+            pc.printFormatter = wv.viewPrintFormatter()
+            pc.present(from: CGRect(x: self.view.bounds.midX, y: self.view.bounds.midY, width: 1, height: 1), in: self.view, animated: true) { _, _, err in
+                if let err { DiagLog.shared.add("인쇄 실패: \(err.localizedDescription)") }
+                self.printView = nil
+            }
+        }
+        printView = wv
+        view.insertSubview(wv, at: 0); wv.isHidden = false; wv.alpha = 0.01
+        wv.loadHTMLString(html, baseURL: URL(string: "office://localhost/hwp/"))
+    }
+
     func hostPrintPdf(_ data: Data, jobName: String, completion: @escaping (Bool, Error?) -> Void) {
         let ctl = UIPrintInteractionController.shared
         let info = UIPrintInfo(dictionary: nil)
@@ -1210,4 +1274,15 @@ final class EditorHub {
     private var map: [UUID: Ref] = [:]
     func register(_ id: UUID, _ c: HwpWebController) { map[id] = Ref(controller: c) }
     func controller(for id: UUID) -> HwpWebController? { map[id]?.controller }
+}
+
+
+/// tells when the print document has loaded
+final class PrintLoader: NSObject, WKNavigationDelegate {
+    static let shared = PrintLoader()
+    var onDone: ((Bool) -> Void)?
+    func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { [self] in onDone?(true); onDone = nil }   // a moment for the pictures
+    }
+    func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) { onDone?(false); onDone = nil }
 }
