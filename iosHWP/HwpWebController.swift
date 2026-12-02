@@ -60,6 +60,11 @@ final class HwpWebController: UIViewController, WKUIDelegate, WKNavigationDelega
         ucc.addUserScript(WKUserScript(source: "window.addEventListener('message',function(e){var d=e.data;if(d&&d.type==='ae-open-settings'){window.webkit.messageHandlers.iosHWP.postMessage({action:'settings'})}})", injectionTime: .atDocumentStart, forMainFrameOnly: true))
         // the editor's own round ⌂ button (bottom left, over the AI panel's input): the home tab replaces it
         ucc.addUserScript(WKUserScript(source: "(function(){var s=document.createElement('style');s.textContent='#ae-home{display:none!important}';(document.head||document.documentElement).appendChild(s)})()", injectionTime: .atDocumentStart, forMainFrameOnly: true))
+        // Dark document pages are the canvases turned with a CSS filter (ae-doc-dark). A page that has pictures gets a <div> layer with the
+        // white paper under a transparent canvas: the filter does not reach that div, so the page stayed white and only the text turned light
+        // (unreadable). The layer's paper is made as dark as the filtered paper is (a photo keeps its own colours); so is a page that is still
+        // being drawn (.page-placeholder).
+        ucc.addUserScript(WKUserScript(source: "(function(){var s=document.createElement('style');s.textContent='html.ae-doc-dark #scroll-content div[data-rhwp-flow-image-page],html.ae-doc-dark #scroll-content .page-placeholder{background:#1a1a1a!important}';(document.head||document.documentElement).appendChild(s)})()", injectionTime: .atDocumentStart, forMainFrameOnly: false))
         // 복사: navigator.clipboard does not exist on a custom-scheme page, so the editor's copy buttons (AI replies, the
         // editor's clipboard) did nothing: it is given one that sets the system pasteboard.
         ucc.addUserScript(WKUserScript(source: HwpWebController.clipboardScript, injectionTime: .atDocumentStart, forMainFrameOnly: false))
@@ -386,6 +391,14 @@ final class HwpWebController: UIViewController, WKUIDelegate, WKNavigationDelega
         document.addEventListener('error',function(e){ var t=e.target; if(t&&t.tagName==='IMG') log('그림 불러오기 실패: '+String(t.src).slice(0,60)) },true);
         var dI=CanvasRenderingContext2D.prototype.drawImage, drawFail=0;
         CanvasRenderingContext2D.prototype.drawImage=function(){ try{ return dI.apply(this,arguments) }catch(e){ if(drawFail++<5) log('그림 그리기 실패: '+(e&&e.message||e)); throw e } };
+      }catch(e){}
+      try{
+        var seenLayer=false;
+        new MutationObserver(function(){
+          var l=document.querySelector('#scroll-content div[data-rhwp-flow-image-page]');
+          if(l&&!seenLayer){ seenLayer=true; var cs=getComputedStyle(l); log('그림이 있는 쪽 레이어: 배경 '+cs.backgroundColor+', 문서 어둡게 '+document.documentElement.classList.contains('ae-doc-dark')) }
+          if(!l) seenLayer=false;
+        }).observe(document.documentElement,{childList:true,subtree:true});
       }catch(e){}
       var wasPlacing=false;
       setInterval(function(){
