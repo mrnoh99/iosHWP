@@ -46,6 +46,8 @@ targets:
           - UIInterfaceOrientationLandscapeRight
         UIFileSharingEnabled: true
         LSSupportsOpeningDocumentsInPlace: true
+        NSCameraUsageDescription: 문서에 넣을 사진을 찍기 위해 카메라를 사용합니다.
+        NSPhotoLibraryUsageDescription: 문서에 넣을 사진을 고르기 위해 사진 보관함을 사용합니다.
         NSMicrophoneUsageDescription: 받아쓰기로 말한 내용을 글로 옮기기 위해 마이크를 사용합니다.
         NSSpeechRecognitionUsageDescription: 받아쓰기로 말한 내용을 글로 옮기기 위해 음성 인식을 사용합니다.
         NSUbiquitousContainers:
