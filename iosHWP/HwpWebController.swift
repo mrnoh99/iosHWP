@@ -303,6 +303,15 @@ final class HwpWebController: UIViewController, WKUIDelegate, WKNavigationDelega
             log('파일 선택창 열기: accept "'+String(this.accept).slice(0,40)+'", 사용자 동작 '+((navigator.userActivation&&navigator.userActivation.isActive)?'있음':'없음/알 수 없음'));
             this.addEventListener('change',function(){ var f=this.files&&this.files[0]; log('파일 선택됨: '+(f?(f.name+' '+f.type+' '+f.size+'바이트'):'없음')) },{once:true});
             this.addEventListener('cancel',function(){ log('파일 선택 취소') },{once:true});
+            // iOS does not always send change / cancel: the input is watched for a while, and the page coming back is logged
+            var inp=this, t0=Date.now(), seen=false, ticks=0;
+            var back=function(){ log('선택창에서 돌아옴 ('+Math.round((Date.now()-t0)/1000)+'초 뒤, 파일 '+((inp.files&&inp.files.length)||0)+'개)') };
+            window.addEventListener('focus',back,{once:true});
+            var w=setInterval(function(){
+              ticks++;
+              if(!seen&&inp.files&&inp.files.length){ seen=true; var f=inp.files[0]; log('파일 감지: '+f.name+' '+f.type+' '+f.size+'바이트'); clearInterval(w) }
+              if(ticks>240) clearInterval(w);
+            },500);
           }
           return oc.apply(this,arguments);
         };
