@@ -652,6 +652,36 @@ final class HwpWebController: UIViewController, WKUIDelegate, WKNavigationDelega
         },60);
       }
       function abs(x,y){ var w=window; try{ while(w!==w.top&&w.frameElement){ var r=w.frameElement.getBoundingClientRect(); x+=r.left; y+=r.top; w=w.parent } }catch(e){} return [x,y]; }
+      // 3. placing a picture / text box / shape with a finger: iOS does not always turn the tap into a mouse press on the page, and then the
+      //    placement never happened (the log showed "배치 모드 켜짐" and nothing after). While the editor shows its crosshair the finger is
+      //    a mouse: press at once (and drag to size), release on lift. The system's own touch-to-mouse step is stopped (preventDefault).
+      var fp=null;
+      function placingNow(){ var sc=document.getElementById('scroll-container'); return !!(sc&&sc.style&&sc.style.cursor==='crosshair') }
+      document.addEventListener('touchstart',function(e){
+        if(fp||e.touches.length!==1) return;
+        var t=e.changedTouches[0]; if(!t||t.touchType==='stylus'||!placingNow()) return;
+        var el=document.elementFromPoint(t.clientX,t.clientY);
+        if(!el||!el.closest||!el.closest('canvas, #scroll-container')) return;
+        e.preventDefault(); e.stopImmediatePropagation();
+        fp={id:t.identifier,el:el,x:t.clientX,y:t.clientY,down:false};
+        log('손가락 눌림(배치 모드): '+tag(el)+' '+Math.round(t.clientX)+','+Math.round(t.clientY));
+        mouse('mousedown',el,t.clientX,t.clientY,1,1); fp.down=true;
+      },{capture:true,passive:false});
+      document.addEventListener('touchmove',function(e){
+        if(!fp) return; var t=null; for(var i=0;i<e.changedTouches.length;i++) if(e.changedTouches[i].identifier===fp.id) t=e.changedTouches[i];
+        if(!t) return; e.preventDefault(); e.stopImmediatePropagation();
+        mouse('mousemove',document.elementFromPoint(t.clientX,t.clientY)||fp.el,t.clientX,t.clientY,1,0);
+      },{capture:true,passive:false});
+      ['touchend','touchcancel'].forEach(function(n){
+        document.addEventListener(n,function(e){
+          if(!fp) return; var t=null; for(var i=0;i<e.changedTouches.length;i++) if(e.changedTouches[i].identifier===fp.id) t=e.changedTouches[i];
+          if(!t) return; e.preventDefault(); e.stopImmediatePropagation();
+          var el=document.elementFromPoint(t.clientX,t.clientY)||fp.el;
+          mouse('mouseup',el,t.clientX,t.clientY,0,1);
+          log('손가락 뗌(배치 모드): '+Math.round(t.clientX)+','+Math.round(t.clientY)); fp=null;
+        },{capture:true,passive:false});
+      });
+
       document.addEventListener('touchstart',function(e){
         clearTimeout(lp);
         if(e.touches.length!==1) return;
