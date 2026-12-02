@@ -29,6 +29,7 @@
 		B2906B99BFA841041BB5843B /* AIStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 42399AF1976AE70CA1C3AC9E /* AIStore.swift */; };
 		BCDDB422D37FF89754E52C77 /* BackupsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A37761F98C6754440CEA9CBA /* BackupsView.swift */; };
 		BF496FEBADBDBF7DD5A7F6DF /* HwpFixes.swift in Sources */ = {isa = PBXBuildFile; fileRef = 565F8A7BEC06DF7FABDCEBA1 /* HwpFixes.swift */; };
+		C9ECBC5BC6B9A43D4AA227E0 /* PictureMask.swift in Sources */ = {isa = PBXBuildFile; fileRef = 86661516E3BECB64E28FE776 /* PictureMask.swift */; };
 		D1266B2803235F97350F3BD6 /* Storage.swift in Sources */ = {isa = PBXBuildFile; fileRef = D04B70943AEDA054EE2EC2B9 /* Storage.swift */; };
 		D47DA13A6266F5DB48CC459F /* CompoundWriter.swift in Sources */ = {isa = PBXBuildFile; fileRef = FC0AC82098CB3C0480302A5A /* CompoundWriter.swift */; };
 /* End PBXBuildFile section */
@@ -47,6 +48,7 @@
 		634062CB319C778F2D374B85 /* HomeView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HomeView.swift; sourceTree = "<group>"; };
 		771BA45C5E12DC0A97119819 /* Workspace.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Workspace.swift; sourceTree = "<group>"; };
 		81DDBF284B7503CB0AE3540C /* DiagLog.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DiagLog.swift; sourceTree = "<group>"; };
+		86661516E3BECB64E28FE776 /* PictureMask.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PictureMask.swift; sourceTree = "<group>"; };
 		8F972279CECFEB6EA28F24E7 /* iosHWP.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = iosHWP.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		A2116D94304B10563B3EC3BD /* Backup.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Backup.swift; sourceTree = "<group>"; };
 		A37761F98C6754440CEA9CBA /* BackupsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BackupsView.swift; sourceTree = "<group>"; };
@@ -88,6 +90,7 @@
 				BB92766659F7D7F5DC34CCBC /* iosHWPApp.swift */,
 				03ED695D52B8018D09FC9A65 /* Library.swift */,
 				3ED9724A3BEA325D3825A204 /* OfficeScheme.swift */,
+				86661516E3BECB64E28FE776 /* PictureMask.swift */,
 				E0211926AD3EF72CFE540D45 /* SettingsView.swift */,
 				D04B70943AEDA054EE2EC2B9 /* Storage.swift */,
 				C371B1BB5527331C11C34289 /* WebViewInput.swift */,
@@ -198,6 +201,7 @@
 				04C6B6F1912C43C8D3B1D6A8 /* InternetTools.swift in Sources */,
 				998DC86A4A248CAB9D9B969A /* Library.swift in Sources */,
 				4394287CF04B50A8193E33E3 /* OfficeScheme.swift in Sources */,
+				C9ECBC5BC6B9A43D4AA227E0 /* PictureMask.swift in Sources */,
 				9F392BEAF0407F7E601C8283 /* SettingsView.swift in Sources */,
 				D1266B2803235F97350F3BD6 /* Storage.swift in Sources */,
 				482885DBF3BC211FB6D0B76B /* WebViewInput.swift in Sources */,
@@ -243,7 +247,7 @@
 				CLANG_WARN_UNREACHABLE_CODE = YES;
 				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
 				COPY_PHASE_STRIP = NO;
-				CURRENT_PROJECT_VERSION = 102;
+				CURRENT_PROJECT_VERSION = 103;
 				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
 				ENABLE_NS_ASSERTIONS = NO;
 				ENABLE_STRICT_OBJC_MSGSEND = YES;
@@ -337,7 +341,7 @@
 				CLANG_WARN_UNREACHABLE_CODE = YES;
 				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
 				COPY_PHASE_STRIP = NO;
-				CURRENT_PROJECT_VERSION = 102;
+				CURRENT_PROJECT_VERSION = 103;
 				DEBUG_INFORMATION_FORMAT = dwarf;
 				ENABLE_STRICT_OBJC_MSGSEND = YES;
 				ENABLE_TESTABILITY = YES;

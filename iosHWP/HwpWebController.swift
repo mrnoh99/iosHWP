@@ -68,6 +68,8 @@ final class HwpWebController: UIViewController, WKUIDelegate, WKNavigationDelega
         // 복사: navigator.clipboard does not exist on a custom-scheme page, so the editor's copy buttons (AI replies, the
         // editor's clipboard) did nothing: it is given one that sets the system pasteboard.
         ucc.addUserScript(WKUserScript(source: HwpWebController.clipboardScript, injectionTime: .atDocumentStart, forMainFrameOnly: false))
+        // 그림 마스크 (Keynote 방식 사각형 틀)
+        ucc.addUserScript(WKUserScript(source: PictureMask.script, injectionTime: .atDocumentEnd, forMainFrameOnly: false))
         // Apple Pencil works as a mouse on the page
         ucc.addUserScript(WKUserScript(source: HwpWebController.pencilScript, injectionTime: .atDocumentStart, forMainFrameOnly: false))
         // AI off by default, and a question before document content is sent to an AI service (AIGuard.swift)
@@ -323,19 +325,6 @@ final class HwpWebController: UIViewController, WKUIDelegate, WKNavigationDelega
               if(f){ try{ var u=URL.createObjectURL(f), im=new Image(); im.onload=function(){ if(im.naturalWidth&&im.naturalHeight){ window.__iosAspect=im.naturalWidth/im.naturalHeight; log('그림 크기: '+im.naturalWidth+'x'+im.naturalHeight+' (끌어 놓을 때 이 비율을 지킵니다)') } URL.revokeObjectURL(u) }; im.onerror=function(){ URL.revokeObjectURL(u) }; im.src=u }catch(e){} }
             },{once:true});
             this.addEventListener('cancel',function(){ log('파일 선택 취소') },{once:true});
-            // 그림 마스크: the chosen picture is cut into a shape (a transparent PNG) before the editor gets it
-            if(/image/.test(String(this.accept))) (function(inp){
-              inp.addEventListener('change',function(e){
-                if(e.__iosMasked) return;
-                var f0=inp.files&&inp.files[0]; if(!f0||!/^image\\//.test(f0.type)||typeof window.__iosMaskPick!=='function') return;
-                e.stopImmediatePropagation();
-                log('그림 모양(마스크) 선택창');
-                window.__iosMaskPick(f0,function(out){
-                  try{ if(out!==f0){ var dt=new DataTransfer(); dt.items.add(out); inp.files=dt.files } }catch(err){ log('마스크 적용 실패: '+(err&&err.message||err)) }
-                  var ev=new Event('change',{bubbles:true}); ev.__iosMasked=true; inp.dispatchEvent(ev);
-                });
-              },true);
-            })(this);
             // iOS does not always send change / cancel: the input is watched for a while, and the page coming back is logged
             var inp=this, t0=Date.now(), seen=false, ticks=0;
             var back=function(){ log('선택창에서 돌아옴 ('+Math.round((Date.now()-t0)/1000)+'초 뒤, 파일 '+((inp.files&&inp.files.length)||0)+'개)') };
