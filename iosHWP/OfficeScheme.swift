@@ -124,6 +124,7 @@ final class OfficeScheme: NSObject, WKURLSchemeHandler {
         guard let u = Paths.join(root, r), var d = try? Data(contentsOf: u, options: .mappedIfSafe) else {
             return (404, "text/plain", Data("not found: \(r)".utf8))
         }
+        if r.hasPrefix("hwp/studio/assets/index-"), r.hasSuffix(".js") { d = StudioPatch.apply(d) }   // engine handle for the picture mask (PictureMask.swift)
         if r == "hwp/runtime.js" { d = BundlePatch.apply(d) }   // internet tools for the AI (InternetTools.swift)
         return (200, mime(u.pathExtension), d)
     }
