@@ -366,6 +366,17 @@ final class HwpWebController: UIViewController, WKUIDelegate, WKNavigationDelega
         addEventListener('pointerdown',function(e){ if(!ro()||inAi(e.target)) return; var sc=document.getElementById('scroll-container'); if(sc&&sc.contains(e.target)) return; var t=e.target; if(t&&t.closest&&t.closest('.tb-btn .icon-copy')) return; if(t&&t.closest&&t.closest('#ruler,[class*="ruler"]')) e.stopImmediatePropagation() },true);
         new MutationObserver(function(){ if(ro()) lockFields(true) }).observe(document.documentElement,{childList:true,subtree:true});
       }catch(e){}
+      // pictures: what fails while one is decoded or drawn is written to the diagnostics (설정 › 진단)
+      try{
+        var cib=window.createImageBitmap;
+        if(cib){ window.createImageBitmap=function(src){
+          var d=(src&&src.size!==undefined)?(src.type+' '+src.size+'바이트'):((src&&src.width)?(src.width+'x'+src.height):'?');
+          return cib.apply(this,arguments).then(function(b){ if(b&&b.width*b.height>16000000) log('큰 그림 디코드: '+b.width+'x'+b.height); return b },function(e){ log('그림 디코드 실패('+d+'): '+(e&&e.message||e)); throw e });
+        } }
+        document.addEventListener('error',function(e){ var t=e.target; if(t&&t.tagName==='IMG') log('그림 불러오기 실패: '+String(t.src).slice(0,60)) },true);
+        var dI=CanvasRenderingContext2D.prototype.drawImage, drawFail=0;
+        CanvasRenderingContext2D.prototype.drawImage=function(){ try{ return dI.apply(this,arguments) }catch(e){ if(drawFail++<5) log('그림 그리기 실패: '+(e&&e.message||e)); throw e } };
+      }catch(e){}
       var wasPlacing=false;
       setInterval(function(){
         var sc=document.getElementById('scroll-container'), on=!!(sc&&sc.style&&sc.style.cursor==='crosshair');
