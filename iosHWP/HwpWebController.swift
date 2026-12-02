@@ -315,10 +315,56 @@ final class HwpWebController: UIViewController, WKUIDelegate, WKNavigationDelega
         if(window.matchMedia){ matchMedia('(prefers-color-scheme: dark)').addEventListener('change',function(){ log('시스템 밝기 바뀜: '+th()) }) }
         addEventListener('pagehide',function(){ log('페이지 닫힘(pagehide)') });
       }catch(e){}
-      // 읽기 전용: keys, paste, cut, drops and the editor's edit commands do nothing to the document
+      // 보기 전용 (read-only view), after the guard of ieumoffice's mobile editor: nothing the person does changes the document.
+      // On the window, in the capture phase, ahead of the studio's own listeners: keys never reach the studio (the arrow and page
+      // keys scroll the page), no focus or virtual keyboard, no text input, paste, cut, drop, double click, context menu; a press on
+      // the page or on a toolbar command never reaches the studio (no caret, no drags of tables, objects, rulers). Scrolling,
+      // pinch zoom, the AI panel and the copy button stay.
       try{
-        var blockEv=function(e){ if(window.__iosReadOnly){ var k=e.key; if(e.type==='keydown'&&(e.metaKey||e.ctrlKey)&&(k==='c'||k==='a'||k==='f')) return; if(e.type==='keydown'&&k&&k.indexOf('Arrow')===0) return; if(e.type==='keydown'&&(k==='PageUp'||k==='PageDown'||k==='Home'||k==='End'||k==='Shift'||k==='Meta'||k==='Control'||k==='Alt')) return; var t=e.target; if(t&&t.closest&&t.closest('input,textarea,[contenteditable=true]')&&!t.closest('[aria-label="문서 편집 입력"]')) return; e.preventDefault(); e.stopImmediatePropagation(); } };
-        ['keydown','beforeinput','paste','cut','drop','compositionstart'].forEach(function(n){ document.addEventListener(n,blockEv,true) });
+        var ro=function(){ try{ return !!window.top.__iosReadOnly }catch(e){ return !!window.__iosReadOnly } };
+        var scrollKey=function(ev){
+          var sc=document.getElementById('scroll-container'); if(!sc||ev.shiftKey||ev.ctrlKey||ev.altKey||ev.metaKey) return;
+          var k=ev.key, pg=Math.round(sc.clientHeight*0.9);
+          if(k==='ArrowDown') sc.scrollTop+=40; else if(k==='ArrowUp') sc.scrollTop-=40;
+          else if(k==='ArrowRight') sc.scrollLeft+=40; else if(k==='ArrowLeft') sc.scrollLeft-=40;
+          else if(k==='PageDown') sc.scrollTop+=pg; else if(k==='PageUp') sc.scrollTop-=pg;
+          else if(k==='Home') sc.scrollTop=0; else if(k==='End') sc.scrollTop=sc.scrollHeight;
+        };
+        var inAi=function(t){ return !!(t&&t.closest&&t.closest('#ai-panel,[class*="ai-panel"],[class*="AiPanel"],#ae-ai,[data-ai-panel]')) };
+        var lockFields=function(on){
+          var nodes=document.querySelectorAll('[aria-label="문서 편집 입력"],#scroll-container textarea,#scroll-container input,#scroll-container [contenteditable]');
+          for(var n=0;n<nodes.length;n++){ var f=nodes[n];
+            if(f.tagName==='TEXTAREA'||f.tagName==='INPUT'){ f.readOnly=on; f.inputMode=on?'none':''; f.tabIndex=on?-1:0; if(on&&document.activeElement===f) f.blur() }
+            else if(on){ if(!f.hasAttribute('data-ios-ce')) f.setAttribute('data-ios-ce', f.getAttribute('contenteditable')||'true'); f.setAttribute('contenteditable','false') }
+            else if(f.hasAttribute('data-ios-ce')){ f.setAttribute('contenteditable', f.getAttribute('data-ios-ce')); f.removeAttribute('data-ios-ce') }
+          }
+          if(on&&document.activeElement&&document.activeElement!==document.body&&!inAi(document.activeElement)&&document.activeElement.blur) document.activeElement.blur();
+        };
+        window.__iosSetReadOnly=function(on){
+          window.__iosReadOnly=on; lockFields(on);
+          for(var i=0;i<frames.length;i++){ try{ frames[i].__iosSetReadOnly&&frames[i].__iosSetReadOnly(on) }catch(e){} }
+        };
+        ['beforeinput','keypress','compositionstart','paste','cut','dblclick','contextmenu','dragenter','dragover','drop'].forEach(function(n){
+          addEventListener(n,function(e){ if(!ro()) return; if(inAi(e.target)) return; e.preventDefault(); e.stopImmediatePropagation() },true);
+        });
+        addEventListener('keydown',function(e){
+          if(!ro()||inAi(e.target)) return;
+          if((e.metaKey||e.ctrlKey)&&(e.key==='c'||e.key==='f')) return;   // copy and find leave the document alone
+          e.stopImmediatePropagation();
+          if(e.key==='Tab'&&!e.ctrlKey&&!e.altKey&&!e.metaKey) return;
+          e.preventDefault(); scrollKey(e);
+        },true);
+        addEventListener('focusin',function(e){ if(!ro()||inAi(e.target)) return; lockFields(true); if(e.target&&e.target.blur&&(e.target.closest('#scroll-container')||e.target.getAttribute('aria-label')==='문서 편집 입력')) e.target.blur() },true);
+        // no preventDefault: a press can still work the scroll bar
+        addEventListener('mousedown',function(e){
+          if(!ro()||inAi(e.target)) return;
+          var t=e.target, el=t&&t.closest?t.closest('#scroll-container,[data-cmd],.tb-btn,.sb-btn,.menu-item,.md-item,.dropdown-item'):null;
+          if(!el) return;
+          if(el.closest('.tb-btn')&&el.closest('.tb-btn').querySelector('.icon-copy')) return;   // the copy button
+          e.stopImmediatePropagation();
+        },true);
+        addEventListener('pointerdown',function(e){ if(!ro()||inAi(e.target)) return; var sc=document.getElementById('scroll-container'); if(sc&&sc.contains(e.target)) return; var t=e.target; if(t&&t.closest&&t.closest('.tb-btn .icon-copy')) return; if(t&&t.closest&&t.closest('#ruler,[class*="ruler"]')) e.stopImmediatePropagation() },true);
+        new MutationObserver(function(){ if(ro()) lockFields(true) }).observe(document.documentElement,{childList:true,subtree:true});
       }catch(e){}
       var wasPlacing=false;
       setInterval(function(){
@@ -677,6 +723,9 @@ final class HwpWebController: UIViewController, WKUIDelegate, WKNavigationDelega
                 self?.runInPage(onPage ? page : other)
             }
         }
+        if gate.readOnly && onPage {   // read-only view: only copy
+            return UIMenu(children: [run("복사", page: "document.execCommand('copy')", other: "")])
+        }
         var actions: [UIMenuElement] = [
             run("복사", page: "document.execCommand('copy')", other: "window.__iosDomCopy&&window.__iosDomCopy(false)"),
             run("잘라내기", page: "document.execCommand('cut')", other: "window.__iosDomCopy&&window.__iosDomCopy(true)"),
@@ -849,18 +898,30 @@ final class HwpWebController: UIViewController, WKUIDelegate, WKNavigationDelega
 
     /// 보기 전용: nothing the person does changes the document (keys, paste, drops, taps in the text) and nothing is written
     func setReadOnly(_ on: Bool) {
-        gate.readOnly = on
-        let js = "window.__iosReadOnly=\(on)"
-        webView.evaluateJavaScript(js, completionHandler: nil)
-        DiagLog.shared.add(on ? "읽기 전용 켜짐" : "읽기 전용 꺼짐")
-        onReadOnlyChanged?(on)
+        func apply() {
+            gate.readOnly = on
+            webView.evaluateJavaScript("window.__iosSetReadOnly&&window.__iosSetReadOnly(\(on))", completionHandler: nil)
+            DiagLog.shared.add(on ? "읽기 전용 켜짐" : "읽기 전용 꺼짐")
+            onReadOnlyChanged?(on)
+        }
+        if !on { apply(); return }
+        // what was typed is written first (the gate is still open); if that does not work, the view stays editable
+        saveNow { [weak self] ok in
+            guard let self else { return }
+            if ok { apply(); return }
+            DiagLog.shared.add("읽기 전용을 켜지 못함: 먼저 저장하지 못했습니다")
+            self.onReadOnlyChanged?(false)
+            let a = UIAlertController(title: "읽기 전용을 켜지 못했습니다", message: "변경 내용을 먼저 저장하지 못했습니다. 저장한 뒤 다시 켜세요.", preferredStyle: .alert)
+            a.addAction(UIAlertAction(title: "확인", style: .default))
+            self.top().present(a, animated: true)
+        }
     }
     var isReadOnly: Bool { gate.readOnly }
 
     /// the page was left (about:blank is up): its own pagehide saves are done, so later bytes from it write nothing
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
         if leaving { gate.left = true }
-        if gate.readOnly { webView.evaluateJavaScript("window.__iosReadOnly=true", completionHandler: nil) }
+        if gate.readOnly { webView.evaluateJavaScript("window.__iosSetReadOnly&&window.__iosSetReadOnly(true)", completionHandler: nil) }
     }
 
     func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction, decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
