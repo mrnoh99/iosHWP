@@ -166,7 +166,7 @@ final class HwpWebController: UIViewController, WKUIDelegate, WKNavigationDelega
         fire('mouseup',el,t,0,c.n);
         if(!cancelled&&!c.moved){
           fire('click',el,t,0,c.n);
-          if(c.n===2){ fire('dblclick',el,t,0,2); if(window.__iosSelectWord) setTimeout(window.__iosSelectWord,60); }   // a double tap selects the word
+          if(c.n===2){ fire('dblclick',el,t,0,2); var wx=t.clientX, wy=t.clientY; if(window.__iosSelectWord) setTimeout(function(){ window.__iosSelectWord(wx,wy) },60); }   // a double tap selects the word
           last={t:Date.now(),x:t.clientX,y:t.clientY,n:c.n>=3?0:c.n};
         } else { last={t:0,x:0,y:0,n:0}; }
         var upX=t.clientX, upY=t.clientY;
@@ -330,7 +330,23 @@ final class HwpWebController: UIViewController, WKUIDelegate, WKNavigationDelega
           t.dispatchEvent(new KeyboardEvent(n,{key:o.key,code:o.code||('Key'+o.key.toUpperCase()),altKey:!!o.alt,shiftKey:!!o.shift,ctrlKey:!!o.ctrl,metaKey:!!o.meta,bubbles:true,cancelable:true,composed:true}));
         });
       }
-      window.__iosSelectWord=function(){ keyNav({key:'ArrowLeft',code:'ArrowLeft',alt:true}); keyNav({key:'ArrowRight',code:'ArrowRight',alt:true,shift:true}); };
+      // the text the editor says is selected ('' when nothing is): the editor answers a copy event only when something is selected
+      function selText(){ var dt=fakeData(), handled=fire('copy',dt,pickTarget()); return handled?(dt._store()['text/plain']||''):''; }
+      // A word is selected with the editor's own keys (Option+Left to the start of the word, Shift+Option+Right to its end). When the
+      // press was at the start of a paragraph, or on blank space, those keys run over the paragraph break: the selection then holds a
+      // line break (and pasting over it removed the Enter, pulling the next lines up). Such a selection is not a word: it is undone,
+      // and the caret is put back where the pen / finger was (x, y).
+      window.__iosSelectWord=function(x,y){
+        keyNav({key:'ArrowLeft',code:'ArrowLeft',alt:true}); keyNav({key:'ArrowRight',code:'ArrowRight',alt:true,shift:true});
+        setTimeout(function(){
+          var t=selText();
+          if(/[\\r\\n\\u2028\\u2029]/.test(t)||(t.length>0&&!/\\S/.test(t))){
+            var el=(typeof x==='number')?document.elementFromPoint(x,y):null;
+            if(el&&typeof mouse==='function'){ mouse('mousedown',el,x,y,1,1); mouse('mouseup',el,x,y,0,1); }
+            log('낱말 선택 취소: 줄바꿈이나 공백만 걸렸음 ('+JSON.stringify(t.slice(0,12))+'), 캐럿만 놓음');
+          }
+        },90);
+      };
       window.__iosSelectAll=function(){ keyNav({key:'a',code:'KeyA',meta:true}); };
       // is something selected? the editor answers a copy event only when it is (the text is not kept anywhere): the length, or -1
       // the selection as the probe saw it: if the editor later says "nothing selected" right after a selection (a touch ended and
@@ -351,7 +367,7 @@ final class HwpWebController: UIViewController, WKUIDelegate, WKNavigationDelega
             if(!text&&!html){ log('붙이기: 클립보드가 비어 있음'); return; }
             if(text) st['text/plain']=text; if(html) st['text/html']=html;
             var handled=fire('paste',fakeData(st),target);
-            log('붙이기: 글 '+text.length+'자, 대상 '+tag(target)+', 편집기가 처리함='+handled);
+            log('붙이기: 글 '+text.length+'자 '+JSON.stringify(text.slice(0,30))+(/[\\r\\n]/.test(text)?' [줄바꿈 있음]':'')+', 서식 '+html.length+'자, 대상 '+tag(target)+', 편집기가 처리함='+handled);
             if(!handled&&('value' in target)&&!target.readOnly&&!target.disabled&&ex) ex('insertText',false,text);
           },function(err){ log('붙이기 실패: '+err) });
           return true;
@@ -496,6 +512,17 @@ final class HwpWebController: UIViewController, WKUIDelegate, WKNavigationDelega
         window.addEventListener(n,function(e){ if(e.isTrusted&&Date.now()<fbBlock&&inChrome(e.target)){ e.stopImmediatePropagation(); e.preventDefault(); } },true);
       });
 
+      // 2d. a right click of a real mouse / trackpad on the page showed two menus (the system's and the editor's own) and neither worked:
+      //     both are stopped and the app's menu (the one a long press shows, which works) is shown instead. Fingers and the Pencil do not
+      //     make a contextmenu event on an iPad; other text and fields keep the system's menu.
+      window.addEventListener('contextmenu',function(e){
+        if(!e.isTrusted) return;
+        var el=e.target; if(!(el&&el.closest&&el.closest('canvas, #scroll-container'))) return;
+        e.preventDefault(); e.stopImmediatePropagation();
+        var p=abs(e.clientX,e.clientY); post({action:'editmenu',x:p[0],y:p[1],ctx:'editor'});
+        log('마우스 오른쪽 클릭: 앱 메뉴 '+Math.round(e.clientX)+','+Math.round(e.clientY));
+      },true);
+
       // 3. a long press on the page: the editor has no touch selection, so the word under the finger is selected (the mouse's
       //    double click) and the app shows its copy / paste menu there (the system's callout does not come on a page it draws itself)
       var lp=null, sx=0, sy=0, lpFired=false;
@@ -512,7 +539,7 @@ final class HwpWebController: UIViewController, WKUIDelegate, WKNavigationDelega
         var el=document.elementFromPoint(x,y); if(!el) return;
         mouse('mousedown',el,x,y,1,1); mouse('mouseup',el,x,y,0,1);     // the caret goes where the finger is
         setTimeout(function(){
-          if(window.__iosSelectWord) window.__iosSelectWord();            // then the word is selected with the editor's own keys
+          if(window.__iosSelectWord) window.__iosSelectWord(x,y);         // then the word is selected with the editor's own keys
           setTimeout(function(){ log('길게 누름: 낱말 선택 '+tag(el)+' '+Math.round(x)+','+Math.round(y)+' → 선택 글자수 '+window.__iosProbe()) },150);
         },60);
       }
