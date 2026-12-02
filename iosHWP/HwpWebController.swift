@@ -323,6 +323,19 @@ final class HwpWebController: UIViewController, WKUIDelegate, WKNavigationDelega
               if(f){ try{ var u=URL.createObjectURL(f), im=new Image(); im.onload=function(){ if(im.naturalWidth&&im.naturalHeight){ window.__iosAspect=im.naturalWidth/im.naturalHeight; log('그림 크기: '+im.naturalWidth+'x'+im.naturalHeight+' (끌어 놓을 때 이 비율을 지킵니다)') } URL.revokeObjectURL(u) }; im.onerror=function(){ URL.revokeObjectURL(u) }; im.src=u }catch(e){} }
             },{once:true});
             this.addEventListener('cancel',function(){ log('파일 선택 취소') },{once:true});
+            // 그림 마스크: the chosen picture is cut into a shape (a transparent PNG) before the editor gets it
+            if(/image/.test(String(this.accept))) (function(inp){
+              inp.addEventListener('change',function(e){
+                if(e.__iosMasked) return;
+                var f0=inp.files&&inp.files[0]; if(!f0||!/^image\\//.test(f0.type)||typeof window.__iosMaskPick!=='function') return;
+                e.stopImmediatePropagation();
+                log('그림 모양(마스크) 선택창');
+                window.__iosMaskPick(f0,function(out){
+                  try{ if(out!==f0){ var dt=new DataTransfer(); dt.items.add(out); inp.files=dt.files } }catch(err){ log('마스크 적용 실패: '+(err&&err.message||err)) }
+                  var ev=new Event('change',{bubbles:true}); ev.__iosMasked=true; inp.dispatchEvent(ev);
+                });
+              },true);
+            })(this);
             // iOS does not always send change / cancel: the input is watched for a while, and the page coming back is logged
             var inp=this, t0=Date.now(), seen=false, ticks=0;
             var back=function(){ log('선택창에서 돌아옴 ('+Math.round((Date.now()-t0)/1000)+'초 뒤, 파일 '+((inp.files&&inp.files.length)||0)+'개)') };
@@ -413,6 +426,53 @@ final class HwpWebController: UIViewController, WKUIDelegate, WKNavigationDelega
           if(l&&!seenLayer){ seenLayer=true; var cs=getComputedStyle(l); log('그림이 있는 쪽 레이어: 배경 '+cs.backgroundColor+', 문서 어둡게 '+document.documentElement.classList.contains('ae-doc-dark')) }
           if(!l) seenLayer=false;
         }).observe(document.documentElement,{childList:true,subtree:true});
+      }catch(e){}
+      // 그림 마스크: shapes a picture can be cut into. The editor's own "fill a shape with a picture" has its controls switched off, so the
+      // picture is cut here: a PNG with a transparent background that the editor takes as any picture.
+      try{
+        var SHAPES=[['none','안 함 (그대로)'],['circle','원'],['ellipse','타원'],['round','둥근 사각형'],['diamond','마름모'],['heart','하트'],['star','별'],['hex','육각형']];
+        function pathFor(c,k,x,y,w,h){
+          c.beginPath();
+          if(k==='ellipse'||k==='circle'){ c.ellipse(x+w/2,y+h/2,w/2,h/2,0,0,Math.PI*2) }
+          else if(k==='round'){ var r=Math.min(w,h)*0.14; c.moveTo(x+r,y); c.arcTo(x+w,y,x+w,y+h,r); c.arcTo(x+w,y+h,x,y+h,r); c.arcTo(x,y+h,x,y,r); c.arcTo(x,y,x+w,y,r); }
+          else if(k==='diamond'){ c.moveTo(x+w/2,y); c.lineTo(x+w,y+h/2); c.lineTo(x+w/2,y+h); c.lineTo(x,y+h/2); }
+          else if(k==='heart'){ var P=function(a,b){return [x+a*w,y+b*h]}; var m=P(.5,.92); c.moveTo(m[0],m[1]);
+            c.bezierCurveTo.apply(c,P(.05,.58).concat(P(0,.28),P(.22,.14))); c.bezierCurveTo.apply(c,P(.36,.05).concat(P(.5,.14),P(.5,.28)));
+            c.bezierCurveTo.apply(c,P(.5,.14).concat(P(.64,.05),P(.78,.14))); c.bezierCurveTo.apply(c,P(1,.28).concat(P(.95,.58),P(.5,.92))); }
+          else if(k==='star'){ for(var i=0;i<10;i++){ var a=-Math.PI/2+i*Math.PI/5, rr=(i%2?0.2:0.5)*Math.min(w,h)*(i%2?1:1); c[i?'lineTo':'moveTo'](x+w/2+Math.cos(a)*rr*(i%2?1:1)*(w/Math.min(w,h)),y+h/2+Math.sin(a)*rr*(h/Math.min(w,h))) } }
+          else if(k==='hex'){ for(var j=0;j<6;j++){ var b=Math.PI/6+j*Math.PI/3; c[j?'lineTo':'moveTo'](x+w/2+Math.cos(b)*w/2,y+h/2+Math.sin(b)*h/2) } }
+          c.closePath();
+        }
+        function cut(file,kind,done){
+          createImageBitmap(file).then(function(bm){
+            var W=bm.width,H=bm.height, sc=Math.min(1,2048/Math.max(W,H)), sq=(kind==='circle'||kind==='heart'||kind==='star'||kind==='hex');
+            var sw=sq?Math.min(W,H):W, sh=sq?Math.min(W,H):H, sx=(W-sw)/2, sy=(H-sh)/2;
+            var cv=document.createElement('canvas'); cv.width=Math.max(1,Math.round(sw*sc)); cv.height=Math.max(1,Math.round(sh*sc));
+            var c=cv.getContext('2d'); pathFor(c,kind,0,0,cv.width,cv.height); c.save(); c.clip(); c.drawImage(bm,sx,sy,sw,sh,0,0,cv.width,cv.height); c.restore();
+            if(bm.close) bm.close();
+            cv.toBlob(function(b){ if(!b){ log('마스크: 그림을 만들지 못함'); return done(file) }
+              var nm=String(file.name||'그림').replace(/\\.[^.]*$/,'')+'-'+kind+'.png';
+              log('마스크 '+kind+': '+cv.width+'x'+cv.height+', '+b.size+'바이트'); done(new File([b],nm,{type:'image/png'})) },'image/png');
+          },function(e){ log('마스크: 그림을 열지 못함 '+(e&&e.message||e)); done(file) });
+        }
+        window.__iosMaskPick=function(file,done){
+          var ov=document.createElement('div');
+          ov.style.cssText='position:fixed;inset:0;z-index:2147483000;background:rgba(0,0,0,.45);display:flex;align-items:center;justify-content:center;font-family:-apple-system,sans-serif';
+          var box=document.createElement('div');
+          box.style.cssText='background:#2b3037;color:#eef1f5;border-radius:14px;padding:18px 20px;max-width:560px;width:calc(100% - 48px);box-shadow:0 10px 40px rgba(0,0,0,.5)';
+          var h=document.createElement('div'); h.textContent='그림 모양 (마스크)'; h.style.cssText='font-size:18px;font-weight:600;margin-bottom:4px'; box.appendChild(h);
+          var sub=document.createElement('div'); sub.textContent='고른 모양으로 그림을 오려 넣습니다. 오려낸 바깥은 투명합니다.'; sub.style.cssText='font-size:13px;color:#b6c0cc;margin-bottom:12px'; box.appendChild(sub);
+          var grid=document.createElement('div'); grid.style.cssText='display:grid;grid-template-columns:repeat(4,1fr);gap:8px'; box.appendChild(grid);
+          var closed=false;
+          function pick(k){ if(closed) return; closed=true; ov.remove(); if(k==='none') return done(file); cut(file,k,done) }
+          SHAPES.forEach(function(sp){
+            var b=document.createElement('button'); b.type='button'; b.textContent=sp[1];
+            b.style.cssText='min-height:48px;border-radius:10px;border:1px solid #596270;background:'+(sp[0]==='none'?'#4f78d7':'#3b424d')+';color:#fff;font-size:15px;'+(sp[0]==='none'?'grid-column:span 4;':'');
+            b.addEventListener('click',function(e){ e.preventDefault(); e.stopPropagation(); pick(sp[0]) });
+            grid.appendChild(b);
+          });
+          ov.appendChild(box); (document.body||document.documentElement).appendChild(ov);
+        };
       }catch(e){}
       var wasPlacing=false;
       setInterval(function(){
