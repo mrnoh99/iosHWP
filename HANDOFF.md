@@ -86,6 +86,8 @@ project.yml                  XcodeGen (iOS 16+, iPad 전용, 번들 id com.mrnoh
 
 **낱말 선택이 줄바꿈을 먹던 문제와 마우스 오른쪽 클릭.** (사용자 보고: Apple Pencil 두 번 탭 뒤 붙이기를 하면 앞의 Enter가 지워져 줄이 한 줄 당겨짐.) `__iosSelectWord(x,y)`는 Option+←, Shift+Option+→로 낱말을 고르는데, 문단 맨 앞이나 빈 곳에서는 키가 문단 경계를 넘어 선택에 줄바꿈이 들어간다. 이제 90ms 뒤 `selText()`(편집기에 `copy` 이벤트를 보내 얻는 선택 글)에 `\r \n U+2028/2029`가 있거나 공백뿐이면 선택을 취소하고 (x,y)에 mousedown/up으로 캐럿만 되돌린다(진단: `낱말 선택 취소: …`). 붙이기 진단에는 붙인 글의 앞 30자와 줄바꿈 유무가 남는다. 진짜 마우스·트랙패드의 오른쪽 클릭은 iOS 기본 메뉴와 편집기 자체 메뉴가 겹쳐 뜨고 둘 다 안 됐다 → `clipboardScript` 2d: 문서 영역의 신뢰된 `contextmenu`를 `preventDefault`+`stopImmediatePropagation`으로 막고 앱 메뉴(`ctx:'editor'`) 하나만 띄운다(AI 패널·입력창은 시스템 메뉴 유지). **Swift 문자열 리터럴 주의**: 스크립트 안의 정규식 백슬래시는 `\\S`, `\\r`처럼 두 겹으로 써야 한다(한 겹 `\S`·`\u2028`은 Swift 컴파일 오류). 올리기 전에 이스케이프 검사를 돌릴 것.
 
+**그림 삽입 흐름과 배치 모드.** `insert:image`는 ① 떨어진 `<input type=file accept=image/…>`를 `click()`해 파일 선택창을 열고 ② `change`에서 파일을 읽어 `enterImagePlacementMode`로 들어간다 — 이때 `#scroll-container`의 `style.cursor`가 `crosshair`가 되고, **문서 위를 탭하거나 끌어야** 그림이 들어간다(글상자·도형·다각형·연결선 배치 모드도 같은 커서). Pencil 마우스 변환의 "누름 0.5초 보류 + 길게 누르면 팝업"이 배치 모드에서 위치를 잡느라 멈추면 팝업이 떠서 그림이 안 들어갈 수 있었다 → `pencilScript.startEditor`가 `crosshair`를 보면 누름을 바로 보내고 팝업·두 번 탭 낱말 선택을 끈다(진단: `Pencil 눌림 … [배치 모드]`). 진단에 `파일 선택창 열기: accept …, 사용자 동작 …`, `파일 선택됨: 이름 형식 크기`, `파일 선택 취소`, `배치 모드 켜짐/꺼짐`이 남아 어느 단계에서 끊기는지 알 수 있다.
+
 ## 3. 알려진 위험 (실기기에서 먼저 볼 것, 위험한 순서)
 
 1. **사용자 지정 스킴의 POST 본문.** `WKURLSchemeTask.request.httpBody`는 `fetch`의 본문이 비어 올 수 있어 `httpBodyStream`도 읽도록 했지만(`OfficeScheme.body(of:)`) 실기기에서 검증 못 했습니다. 큰 문서를 저장해 파일이 온전한지 먼저 확인할 것. 도착하지 않으면 청크/쿼리 방식(`writeFileRaw` 대신)으로 바꿔야 합니다. (AllEditor의 Tauri/wry는 되는 것으로 확인됨 — 같은 WebKit 경로)

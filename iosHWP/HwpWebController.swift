@@ -143,8 +143,13 @@ final class HwpWebController: UIViewController, WKUIDelegate, WKNavigationDelega
         e.preventDefault();
         var now=Date.now(), near=Math.abs(t.clientX-last.x)<12&&Math.abs(t.clientY-last.y)<12&&now-last.t<400;
         var n=near?last.n+1:1;
-        cur={id:t.identifier,x:t.clientX,y:t.clientY,sx:t.screenX,sy:t.screenY,moved:false,n:n,el:at(t.clientX,t.clientY),down:false,held:false,released:false};
-        log('Pencil 눌림: '+descr(cur.el)+' '+Math.round(t.clientX)+','+Math.round(t.clientY)+' 횟수 '+n);
+        // the editor waiting for a picture / text box / shape to be placed shows a crosshair: there the press goes at once (a pen that
+        // rests a moment to aim must not get a menu instead), and a double tap is two presses, not a word
+        var sc=document.getElementById('scroll-container');
+        var placing=!!(sc&&sc.style&&sc.style.cursor==='crosshair');
+        cur={id:t.identifier,x:t.clientX,y:t.clientY,sx:t.screenX,sy:t.screenY,moved:false,n:n,el:at(t.clientX,t.clientY),down:false,held:false,released:false,placing:placing};
+        log('Pencil 눌림: '+descr(cur.el)+' '+Math.round(t.clientX)+','+Math.round(t.clientY)+' 횟수 '+n+(placing?' [배치 모드]':''));
+        if(placing){ press(); return; }
         // held still: the menu (a right click), the selection kept; with nothing selected the caret goes under the pen first
         cur.timer=setTimeout(function(){
           if(!cur||cur.down||cur.moved) return;
@@ -166,14 +171,14 @@ final class HwpWebController: UIViewController, WKUIDelegate, WKNavigationDelega
         fire('mouseup',el,t,0,c.n);
         if(!cancelled&&!c.moved){
           fire('click',el,t,0,c.n);
-          if(c.n===2){ fire('dblclick',el,t,0,2); var wx=t.clientX, wy=t.clientY; if(window.__iosSelectWord) setTimeout(function(){ window.__iosSelectWord(wx,wy) },60); }   // a double tap selects the word
+          if(c.n===2&&!c.placing){ fire('dblclick',el,t,0,2); var wx=t.clientX, wy=t.clientY; if(window.__iosSelectWord) setTimeout(function(){ window.__iosSelectWord(wx,wy) },60); }   // a double tap selects the word
           last={t:Date.now(),x:t.clientX,y:t.clientY,n:c.n>=3?0:c.n};
         } else { last={t:0,x:0,y:0,n:0}; }
         var upX=t.clientX, upY=t.clientY;
         setTimeout(function(){   // for 설정 › 진단: is something selected now? and, as on iOS, the edit menu comes where the selection was made
           try{ var n=window.__iosProbe?window.__iosProbe():-2;
-            log('Pencil 뗌: 끌기='+c.moved+(c.n>1?' 횟수 '+c.n:'')+' → 선택 글자수 '+n);
-            if(n>0&&(c.moved||c.n>=2)) menuAt(upX,upY,'editor');
+            log('Pencil 뗌: 끌기='+c.moved+(c.n>1?' 횟수 '+c.n:'')+(c.placing?' [배치 모드]':'')+' → 선택 글자수 '+n);
+            if(n>0&&(c.moved||c.n>=2)&&!c.placing) menuAt(upX,upY,'editor');
           }catch(_){}
         },200);
       }
@@ -274,6 +279,25 @@ final class HwpWebController: UIViewController, WKUIDelegate, WKNavigationDelega
           return o.apply(console,arguments);
         };
       });
+
+      // 설정 › 진단: the picture flow. "그림" opens a file picker (a detached <input type=file>), then the editor waits for a tap / drag on the
+      // page to place the picture (a crosshair on #scroll-container).
+      try{
+        var oc=HTMLInputElement.prototype.click;
+        HTMLInputElement.prototype.click=function(){
+          if(this.type==='file'){
+            log('파일 선택창 열기: accept "'+String(this.accept).slice(0,40)+'", 사용자 동작 '+((navigator.userActivation&&navigator.userActivation.isActive)?'있음':'없음/알 수 없음'));
+            this.addEventListener('change',function(){ var f=this.files&&this.files[0]; log('파일 선택됨: '+(f?(f.name+' '+f.type+' '+f.size+'바이트'):'없음')) },{once:true});
+            this.addEventListener('cancel',function(){ log('파일 선택 취소') },{once:true});
+          }
+          return oc.apply(this,arguments);
+        };
+      }catch(e){}
+      var wasPlacing=false;
+      setInterval(function(){
+        var sc=document.getElementById('scroll-container'), on=!!(sc&&sc.style&&sc.style.cursor==='crosshair');
+        if(on!==wasPlacing){ wasPlacing=on; log(on?'배치 모드 켜짐: 문서 위를 탭하거나 끌어 위치를 정합니다':'배치 모드 꺼짐'); }
+      },400);
 
       // 1. navigator.clipboard does not exist on a custom-scheme page: it is given one on the system pasteboard
       var shim={
