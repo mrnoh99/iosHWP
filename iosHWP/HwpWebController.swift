@@ -293,6 +293,14 @@ final class HwpWebController: UIViewController, WKUIDelegate, WKNavigationDelega
           return oc.apply(this,arguments);
         };
       }catch(e){}
+      try{
+        var rt=document.documentElement;
+        var th=function(){ return (rt.dataset.themeEffective||'?')+'/'+(rt.style.colorScheme||'-')+'/시스템 '+((window.matchMedia&&matchMedia('(prefers-color-scheme: dark)').matches)?'어두움':'밝음') };
+        log('화면 모드: '+th());
+        new MutationObserver(function(){ log('화면 모드 바뀜: '+th()) }).observe(rt,{attributes:true,attributeFilter:['data-theme-effective','data-theme-mode','style','class']});
+        if(window.matchMedia){ matchMedia('(prefers-color-scheme: dark)').addEventListener('change',function(){ log('시스템 밝기 바뀜: '+th()) }) }
+        addEventListener('pagehide',function(){ log('페이지 닫힘(pagehide)') });
+      }catch(e){}
       var wasPlacing=false;
       setInterval(function(){
         var sc=document.getElementById('scroll-container'), on=!!(sc&&sc.style&&sc.style.cursor==='crosshair');
@@ -780,6 +788,11 @@ final class HwpWebController: UIViewController, WKUIDelegate, WKNavigationDelega
     }
 
     // MARK: the editor's own home button goes back to the list
+
+    func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
+        DiagLog.shared.add("웹 화면 프로세스가 종료됨(메모리 부족 가능) → 다시 불러옴")
+        webView.reload()
+    }
 
     func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction, decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
         if let u = action.request.url, u.scheme == "office", action.targetFrame?.isMainFrame == true {
