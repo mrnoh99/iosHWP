@@ -20,7 +20,7 @@ jobs:
           set -o pipefail
           xcodebuild -project iosHWP.xcodeproj -scheme iosHWP -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' \
             -derivedDataPath "$RUNNER_TEMP/dd" CODE_SIGNING_ALLOWED=NO build | tail -n 5
-      - name: Boot an iPad simulator, install, launch
+      - name: Boot an iPad simulator, install, launch, measure memory
         run: |
           set -e
           UDID=$(xcrun simctl list devices available -j | python3 -c "import json,sys; d=json.load(sys.stdin)['devices']; print(next(x['udid'] for k,v in d.items() if 'iOS' in k for x in v if 'iPad' in x['name']))")
@@ -28,14 +28,33 @@ jobs:
           APP=$(find "$RUNNER_TEMP/dd/Build/Products" -name '*.app' -maxdepth 3 | head -1)
           BID=$(/usr/libexec/PlistBuddy -c 'Print CFBundleIdentifier' "$APP/Info.plist")
           xcrun simctl install "$UDID" "$APP"
-          xcrun simctl launch "$UDID" "$BID"
-          sleep 25
-          mkdir -p "$RUNNER_TEMP/out"
-          xcrun simctl io "$UDID" screenshot "$RUNNER_TEMP/out/home.png"
-          # still running after 25 s = it did not crash at start
-          xcrun simctl spawn "$UDID" launchctl list | grep -q "$BID" || { echo "::error::the app is not running (crashed at start?)"; exit 1; }
-          echo "UDID=$UDID" >> "$GITHUB_ENV"
-      - name: Upload the screenshot
+          OUT="$RUNNER_TEMP/out"; mkdir -p "$OUT"
+          SUM="$OUT/memory.md"
+          echo "| 시점 | 앱(MB) | 웹 화면 프로세스(MB, 합계) | 웹 프로세스 수 |" > "$SUM"; echo "|---|---|---|---|" >> "$SUM"
+          # footprint of a process: the "Footprint: N MB" line (KB and GB are converted)
+          fp() { footprint -p "$1" 2>/dev/null | python3 -c "
+          import re,sys
+          t=sys.stdin.read(); m=re.search(r'Footprint:\s*([\d.]+)\s*(KB|MB|GB)',t)
+          print(0 if not m else round(float(m.group(1))*{'KB':1/1024,'MB':1,'GB':1024}[m.group(2)],1))"; }
+          measure() {  # $1 = label, $2 = number of documents to open at start
+            xcrun simctl terminate "$UDID" "$BID" >/dev/null 2>&1 || true
+            xcrun simctl launch "$UDID" "$BID" -smokeTabs "$2" >/dev/null
+            sleep 40
+            APPPID=$(xcrun simctl spawn "$UDID" launchctl list | awk -v b="$BID" '$3 ~ b {print $1}' | head -1)
+            [ -n "$APPPID" ] && [ "$APPPID" != "-" ] || { echo "::error::the app is not running ($1)"; exit 1; }
+            A=$(fp "$APPPID")
+            W=0; N=0
+            for P in $(pgrep -f "com.apple.WebKit.WebContent" || true); do
+              if ps -p "$P" -o command= | grep -q "$UDID"; then V=$(fp "$P"); W=$(python3 -c "print(round($W+$V,1))"); N=$((N+1)); fi
+            done
+            echo "| $1 | $A | $W | $N |" >> "$SUM"
+            xcrun simctl io "$UDID" screenshot "$OUT/$2-docs.png"
+          }
+          measure "홈만(문서 0개)" 0
+          measure "새 문서 1개" 1
+          measure "새 문서 4개" 4
+          cat "$SUM"; cat "$SUM" >> "$GITHUB_STEP_SUMMARY"
+      - name: Upload the screenshots and numbers
         if: always()
         uses: actions/upload-artifact@v4
         with:

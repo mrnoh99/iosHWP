@@ -10,7 +10,12 @@ struct IosHWPApp: App {
         WindowGroup {
             RootView(workspace: workspace)
                 .environmentObject(library)
-                .task { Storage.setup { library.reload(); workspace.restore() } }   // tabs come back once the documents folder is settled
+                .task { Storage.setup {
+                    library.reload(); workspace.restore()
+                    // CI measurement only (launch argument "-smokeTabs N"): N new documents open at start
+                    let a = CommandLine.arguments
+                    if let i = a.firstIndex(of: "-smokeTabs"), i + 1 < a.count, let n = Int(a[i + 1]), n > 0 { for _ in 0..<n { workspace.open(path: nil) } }
+                } }   // tabs come back once the documents folder is settled
                 .onOpenURL { url in
                     // "Open in iosHWP" from Files, Mail, …: opened where it is (no copy)
                     if url.isFileURL, let p = library.openFile(url) { workspace.open(path: p) }
