@@ -37,7 +37,7 @@ struct RootView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            TabBar(workspace: workspace, onClose: { closing = $0 }, onRename: { askRename($0) })
+            TabBar(workspace: workspace, onClose: { requestClose($0) }, onRename: { askRename($0) })
             ZStack {
                 HomeView(workspace: workspace)
                     .opacity(workspace.selected == nil ? 1 : 0).allowsHitTesting(workspace.selected == nil).zIndex(workspace.selected == nil ? 1 : 0)
@@ -60,11 +60,12 @@ struct RootView: View {
             Text("확장자는 그대로 둡니다. 저장하지 않은 변경은 사라질 수 있으니 먼저 저장하세요.")
         }
         .overlay { if busy { ProgressView("이름을 바꾸는 중…").padding().background(.regularMaterial, in: RoundedRectangle(cornerRadius: 12)) } }
-        .confirmationDialog("탭을 닫을까요?", isPresented: Binding(get: { closing != nil }, set: { if !$0 { closing = nil } }), titleVisibility: .visible, presenting: closing) { tab in
-            Button("닫기", role: .destructive) { workspace.close(tab); library.reload() }
+        .confirmationDialog("저장하지 않은 변경이 있습니다", isPresented: Binding(get: { closing != nil }, set: { if !$0 { closing = nil } }), titleVisibility: .visible, presenting: closing) { tab in
+            Button("저장하고 닫기") { saveAndClose(tab) }
+            Button("저장하지 않고 닫기", role: .destructive) { workspace.close(tab); library.reload() }
             Button("취소", role: .cancel) {}
         } message: { tab in
-            Text("\(tab.title) — 저장하지 않은 변경은 사라질 수 있습니다. 먼저 편집기에서 저장하세요.")
+            Text("\(tab.title)")
         }
     }
 
@@ -92,6 +93,22 @@ struct RootView: View {
         guard tab.path != nil else { notice = "저장하지 않은 새 문서입니다. 먼저 저장한 뒤에 이름을 바꿀 수 있습니다."; return }
         newName = tab.title
         renaming = tab
+    }
+
+    /// the tab's ✕: closed at once when everything is saved; asked only when the editor holds something that is not
+    private func requestClose(_ tab: DocTab) {
+        guard let editor = EditorHub.shared.controller(for: tab.id) else { workspace.close(tab); library.reload(); return }
+        editor.checkDirty { dirty in
+            if dirty { closing = tab } else { workspace.close(tab); library.reload() }
+        }
+    }
+
+    private func saveAndClose(_ tab: DocTab) {
+        guard let editor = EditorHub.shared.controller(for: tab.id) else { workspace.close(tab); library.reload(); return }
+        editor.saveNow { ok in
+            if ok { workspace.close(tab); library.reload() }
+            else { notice = "저장하지 못했습니다. 탭을 닫지 않았습니다." }
+        }
     }
 
     /// the editor saves and leaves its page while the file is still where it was, then the file is renamed and the

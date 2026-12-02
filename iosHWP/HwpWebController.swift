@@ -60,6 +60,11 @@ final class HwpWebController: UIViewController, WKUIDelegate, WKNavigationDelega
         ucc.addUserScript(WKUserScript(source: "window.addEventListener('message',function(e){var d=e.data;if(d&&d.type==='ae-open-settings'){window.webkit.messageHandlers.iosHWP.postMessage({action:'settings'})}})", injectionTime: .atDocumentStart, forMainFrameOnly: true))
         // the editor's own round ⌂ button (bottom left, over the AI panel's input): the home tab replaces it
         ucc.addUserScript(WKUserScript(source: "(function(){var s=document.createElement('style');s.textContent='#ae-home{display:none!important}';(document.head||document.documentElement).appendChild(s)})()", injectionTime: .atDocumentStart, forMainFrameOnly: true))
+        // Dark document pages are the canvases turned with a CSS filter (ae-doc-dark). A page that has pictures gets a <div> layer with the
+        // white paper under a transparent canvas: the filter does not reach that div, so the page stayed white and only the text turned light
+        // (unreadable). The layer's paper is made as dark as the filtered paper is (a photo keeps its own colours); so is a page that is still
+        // being drawn (.page-placeholder).
+        ucc.addUserScript(WKUserScript(source: "(function(){var s=document.createElement('style');s.textContent='html.ae-doc-dark #scroll-content div[data-rhwp-flow-image-page],html.ae-doc-dark #scroll-content .page-placeholder{background:#1a1a1a!important}';(document.head||document.documentElement).appendChild(s)})()", injectionTime: .atDocumentStart, forMainFrameOnly: false))
         // 복사: navigator.clipboard does not exist on a custom-scheme page, so the editor's copy buttons (AI replies, the
         // editor's clipboard) did nothing: it is given one that sets the system pasteboard.
         ucc.addUserScript(WKUserScript(source: HwpWebController.clipboardScript, injectionTime: .atDocumentStart, forMainFrameOnly: false))
@@ -130,6 +135,13 @@ final class HwpWebController: UIViewController, WKUIDelegate, WKNavigationDelega
         el.dispatchEvent(ev); return ev;
       }
       function pt(c){ return {clientX:c.x,clientY:c.y,screenX:c.sx,screenY:c.sy}; }
+      // a picture placed by dragging keeps the picture's own proportions: the end of the drag is moved so that the box fits inside what was
+      // dragged (the editor sizes the picture by the box and would stretch it). window.__iosAspect = width / height of the chosen file.
+      function fitDrag(c,t){
+        var r=window.__iosAspect; if(!r||!c||!c.placing||!c.moved) return t;
+        var dx=t.clientX-c.x, dy=t.clientY-c.y, W=Math.min(Math.abs(dx),Math.abs(dy)*r), H=W/r;
+        return {clientX:c.x+(dx<0?-W:W),clientY:c.y+(dy<0?-H:H),screenX:t.screenX,screenY:t.screenY};
+      }
       function inEditor(el){ return !!(el&&el.closest&&el.closest('canvas, #scroll-container')) }
       function interactive(el){
         return !!(el&&el.closest&&el.closest('button, a, select, summary, [role=button], .tb-btn, #menu-bar, #icon-toolbar, #style-bar, #ae-ribbon, .ae-sub-pop, .menu-dropdown, #ae-ai-toggle'));
@@ -182,7 +194,7 @@ final class HwpWebController: UIViewController, WKUIDelegate, WKNavigationDelega
         if(c.held){ if(c.down&&!c.released) fire('mouseup',at(t.clientX,t.clientY),t,0,c.n); return; }   // the menu is up: no click
         if(!c.down){ c.down=true; fire('mousedown',c.el,pt(c),1,c.n); }
         var el=at(t.clientX,t.clientY);
-        fire('mouseup',el,t,0,c.n);
+        fire('mouseup',el,fitDrag(c,t),0,c.n);
         if(!cancelled&&!c.moved){
           fire('click',el,t,0,c.n);
           if(c.n===2&&!c.placing){ fire('dblclick',el,t,0,2); var wx=t.clientX, wy=t.clientY; if(window.__iosSelectWord) setTimeout(function(){ window.__iosSelectWord(wx,wy) },60); }   // a double tap selects the word
@@ -249,7 +261,7 @@ final class HwpWebController: UIViewController, WKUIDelegate, WKNavigationDelega
           if(cur.held) return;
           var th=cur.placing?24:6;   // placing a picture: a small tremor is a tap (the editor takes any move as a drag, and then the picture is only 10 px)
           if(!cur.moved&&(Math.abs(t.clientX-cur.x)>=th||Math.abs(t.clientY-cur.y)>=th)){ cur.moved=true; clearTimeout(cur.timer); press(); }
-          if(cur.moved) fire('mousemove',at(t.clientX,t.clientY),t,1,0);
+          if(cur.moved) fire('mousemove',at(t.clientX,t.clientY),fitDrag(cur,t),1,0);
           return;
         }
         if(dom){
@@ -301,8 +313,15 @@ final class HwpWebController: UIViewController, WKUIDelegate, WKNavigationDelega
         var oc=HTMLInputElement.prototype.click;
         HTMLInputElement.prototype.click=function(){
           if(this.type==='file'){
+            // where the caret is now (a picture goes there, not where the person taps next)
+            try{ window.__iosCaretAt=null; var cc=document.querySelector('.caret'); if(cc){ var rr=cc.getBoundingClientRect(), cs0=getComputedStyle(cc);
+              if(cs0.display!=='none'&&cs0.visibility!=='hidden'&&(rr.width||rr.height)&&rr.bottom>0&&rr.top<innerHeight) window.__iosCaretAt={x:rr.left+rr.width/2,y:rr.top+rr.height/2,t:Date.now()} } }catch(e){}
             log('파일 선택창 열기: accept "'+String(this.accept).slice(0,40)+'", 사용자 동작 '+((navigator.userActivation&&navigator.userActivation.isActive)?'있음':'없음/알 수 없음'));
-            this.addEventListener('change',function(){ var f=this.files&&this.files[0]; log('파일 선택됨: '+(f?(f.name+' '+f.type+' '+f.size+'바이트'):'없음')) },{once:true});
+            this.addEventListener('change',function(){
+              var f=this.files&&this.files[0]; log('파일 선택됨: '+(f?(f.name+' '+f.type+' '+f.size+'바이트'):'없음'));
+              window.__iosAspect=0; window.__iosPicked=!!f;
+              if(f){ try{ var u=URL.createObjectURL(f), im=new Image(); im.onload=function(){ if(im.naturalWidth&&im.naturalHeight){ window.__iosAspect=im.naturalWidth/im.naturalHeight; log('그림 크기: '+im.naturalWidth+'x'+im.naturalHeight+' (끌어 놓을 때 이 비율을 지킵니다)') } URL.revokeObjectURL(u) }; im.onerror=function(){ URL.revokeObjectURL(u) }; im.src=u }catch(e){} }
+            },{once:true});
             this.addEventListener('cancel',function(){ log('파일 선택 취소') },{once:true});
             // iOS does not always send change / cancel: the input is watched for a while, and the page coming back is logged
             var inp=this, t0=Date.now(), seen=false, ticks=0;
@@ -387,10 +406,29 @@ final class HwpWebController: UIViewController, WKUIDelegate, WKNavigationDelega
         var dI=CanvasRenderingContext2D.prototype.drawImage, drawFail=0;
         CanvasRenderingContext2D.prototype.drawImage=function(){ try{ return dI.apply(this,arguments) }catch(e){ if(drawFail++<5) log('그림 그리기 실패: '+(e&&e.message||e)); throw e } };
       }catch(e){}
+      try{
+        var seenLayer=false;
+        new MutationObserver(function(){
+          var l=document.querySelector('#scroll-content div[data-rhwp-flow-image-page]');
+          if(l&&!seenLayer){ seenLayer=true; var cs=getComputedStyle(l); log('그림이 있는 쪽 레이어: 배경 '+cs.backgroundColor+', 문서 어둡게 '+document.documentElement.classList.contains('ae-doc-dark')) }
+          if(!l) seenLayer=false;
+        }).observe(document.documentElement,{childList:true,subtree:true});
+      }catch(e){}
       var wasPlacing=false;
       setInterval(function(){
         var sc=document.getElementById('scroll-container'), on=!!(sc&&sc.style&&sc.style.cursor==='crosshair');
-        if(on!==wasPlacing){ wasPlacing=on; log(on?'배치 모드 켜짐: 문서 위를 탭하거나 끌어 위치를 정합니다':'배치 모드 꺼짐'); }
+        if(on!==wasPlacing){ wasPlacing=on; log(on?'배치 모드 켜짐: 문서 위를 탭하거나 끌어 위치를 정합니다':'배치 모드 꺼짐');
+          // the chosen picture goes to the caret: the editor's placing step is answered with a tap at the caret (its own size and place), no tap needed
+          var ca=window.__iosCaretAt;
+          if(on&&window.__iosPicked&&ca&&Date.now()-ca.t<180000&&typeof mouse==='function'){
+            window.__iosPicked=false; window.__iosCaretAt=null;
+            setTimeout(function(){
+              var el=document.elementFromPoint(ca.x,ca.y);
+              if(!el||!el.closest||!el.closest('canvas, #scroll-container')){ log('캐럿이 화면 밖이라 직접 위치를 정합니다'); return; }
+              log('캐럿 위치에 그림 넣기: '+Math.round(ca.x)+','+Math.round(ca.y));
+              mouse('mousedown',el,ca.x,ca.y,1,1); mouse('mouseup',el,ca.x,ca.y,0,1);
+            },150);
+          } }
       },400);
 
       // 1. navigator.clipboard does not exist on a custom-scheme page: it is given one on the system pasteboard
@@ -666,6 +704,11 @@ final class HwpWebController: UIViewController, WKUIDelegate, WKNavigationDelega
       //    placement never happened (the log showed "배치 모드 켜짐" and nothing after). While the editor shows its crosshair the finger is
       //    a mouse: press at once (and drag to size), release on lift. The system's own touch-to-mouse step is stopped (preventDefault).
       var fp=null;
+      function fitFinger(t){   // see fitDrag (pencil script): the picture keeps its proportions
+        var r=window.__iosAspect; if(!r||!fp||!fp.moved) return {x:t.clientX,y:t.clientY};
+        var dx=t.clientX-fp.x, dy=t.clientY-fp.y, W=Math.min(Math.abs(dx),Math.abs(dy)*r), H=W/r;
+        return {x:fp.x+(dx<0?-W:W),y:fp.y+(dy<0?-H:H)};
+      }
       function placingNow(){ var sc=document.getElementById('scroll-container'); return !!(sc&&sc.style&&sc.style.cursor==='crosshair') }
       document.addEventListener('touchstart',function(e){
         if(fp||e.touches.length!==1) return;
@@ -681,14 +724,14 @@ final class HwpWebController: UIViewController, WKUIDelegate, WKNavigationDelega
         if(!fp) return; var t=null; for(var i=0;i<e.changedTouches.length;i++) if(e.changedTouches[i].identifier===fp.id) t=e.changedTouches[i];
         if(!t) return; e.preventDefault(); e.stopImmediatePropagation();
         if(!fp.moved){ if(Math.abs(t.clientX-fp.x)<24&&Math.abs(t.clientY-fp.y)<24) return; fp.moved=true; }   // a tremor is a tap: the editor takes any move as a drag and sizes the picture by it (10 px at least)
-        mouse('mousemove',document.elementFromPoint(t.clientX,t.clientY)||fp.el,t.clientX,t.clientY,1,0);
+        var q=fitFinger(t); mouse('mousemove',document.elementFromPoint(t.clientX,t.clientY)||fp.el,q.x,q.y,1,0);
       },{capture:true,passive:false});
       ['touchend','touchcancel'].forEach(function(n){
         document.addEventListener(n,function(e){
           if(!fp) return; var t=null; for(var i=0;i<e.changedTouches.length;i++) if(e.changedTouches[i].identifier===fp.id) t=e.changedTouches[i];
           if(!t) return; e.preventDefault(); e.stopImmediatePropagation();
           var el=document.elementFromPoint(t.clientX,t.clientY)||fp.el;
-          mouse('mouseup',el,t.clientX,t.clientY,0,1);
+          var q=fitFinger(t); mouse('mouseup',el,q.x,q.y,0,1);
           log('손가락 뗌(배치 모드): '+Math.round(t.clientX)+','+Math.round(t.clientY)); fp=null;
         },{capture:true,passive:false});
       });
@@ -824,6 +867,18 @@ final class HwpWebController: UIViewController, WKUIDelegate, WKNavigationDelega
         webView.evaluateJavaScript("(async function(){try{if(window.__aeDirty&&await window.__aeDirty()&&window.__aeSave) await window.__aeSave()}catch(e){}})();0", completionHandler: nil)
         DispatchQueue.main.asyncAfter(deadline: .now() + 8) {
             if task != .invalid { UIApplication.shared.endBackgroundTask(task); task = .invalid }
+        }
+    }
+
+    /// is there something in the editor that is not saved: `done(true)` when it is, or when the editor does not tell (the person is asked)
+    func checkDirty(_ done: @escaping (Bool) -> Void) {
+        if gate.lost { done(false); return }          // the page is gone: nothing to save from it
+        var finished = false
+        func finish(_ d: Bool) { if !finished { finished = true; DiagLog.shared.add("저장 안 한 변경: \(d ? "있음" : "없음")"); done(d) } }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 3) { finish(true) }
+        let js = "if(typeof window.__aeDirty!=='function') return null; try{ return (await window.__aeDirty())===true }catch(e){ return null }"
+        webView.callAsyncJavaScript(js, arguments: [:], in: nil, in: .page) { result in
+            if case .success(let v) = result, let d = v as? Bool { finish(d) } else { finish(true) }
         }
     }
 
