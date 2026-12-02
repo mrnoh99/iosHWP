@@ -18,6 +18,7 @@ struct DocTab: Identifiable, Equatable {
 final class Workspace: ObservableObject {
     @Published var tabs: [DocTab] = []
     @Published var selected: UUID?          // nil: the home screen
+    @Published var readOnly: Set<UUID> = [] // tabs in read-only view (보기 전용)
     private let key = "iosHWP.tabs"
 
     private var restored = false
