@@ -42,10 +42,13 @@ jobs:
             sleep 40
             APPPID=$(xcrun simctl spawn "$UDID" launchctl list | awk -v b="$BID" '$3 ~ b {print $1}' | head -1)
             [ -n "$APPPID" ] && [ "$APPPID" != "-" ] || { echo "::error::the app is not running ($1)"; exit 1; }
+            echo "== $1 ==" >> "$OUT/processes.txt"; ps -axo pid=,command= | grep -i "webkit\|iosHWP" | grep -v grep | cut -c1-200 >> "$OUT/processes.txt"
             A=$(fp "$APPPID")
             W=0; N=0
-            for P in $(pgrep -f "com.apple.WebKit.WebContent" || true); do
-              if ps -p "$P" -o command= | grep -q "$UDID"; then V=$(fp "$P"); W=$(python3 -c "print(round($W+$V,1))"); N=$((N+1)); fi
+            # every WebContent process of the runner is ours (a fresh machine); list them so the numbers can be checked
+            for P in $(ps -axo pid=,command= | grep -i "WebContent" | grep -v grep | awk '{print $1}'); do
+              V=$(fp "$P"); echo "WebContent pid $P: $V MB" >> "$OUT/processes.txt"
+              W=$(python3 -c "print(round($W+$V,1))"); N=$((N+1))
             done
             echo "| $1 | $A | $W | $N |" >> "$SUM"
             xcrun simctl io "$UDID" screenshot "$OUT/$2-docs.png"
@@ -53,7 +56,7 @@ jobs:
           measure "홈만(문서 0개)" 0
           measure "새 문서 1개" 1
           measure "새 문서 4개" 4
-          cat "$SUM"; cat "$SUM" >> "$GITHUB_STEP_SUMMARY"
+          cat "$SUM"; cat "$SUM" >> "$GITHUB_STEP_SUMMARY"; cat "$OUT/processes.txt"
       - name: Upload the screenshots and numbers
         if: always()
         uses: actions/upload-artifact@v4
