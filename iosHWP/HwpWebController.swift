@@ -313,10 +313,13 @@ final class HwpWebController: UIViewController, WKUIDelegate, WKNavigationDelega
         var oc=HTMLInputElement.prototype.click;
         HTMLInputElement.prototype.click=function(){
           if(this.type==='file'){
+            // where the caret is now (a picture goes there, not where the person taps next)
+            try{ window.__iosCaretAt=null; var cc=document.querySelector('.caret'); if(cc){ var rr=cc.getBoundingClientRect(), cs0=getComputedStyle(cc);
+              if(cs0.display!=='none'&&cs0.visibility!=='hidden'&&(rr.width||rr.height)&&rr.bottom>0&&rr.top<innerHeight) window.__iosCaretAt={x:rr.left+rr.width/2,y:rr.top+rr.height/2,t:Date.now()} } }catch(e){}
             log('파일 선택창 열기: accept "'+String(this.accept).slice(0,40)+'", 사용자 동작 '+((navigator.userActivation&&navigator.userActivation.isActive)?'있음':'없음/알 수 없음'));
             this.addEventListener('change',function(){
               var f=this.files&&this.files[0]; log('파일 선택됨: '+(f?(f.name+' '+f.type+' '+f.size+'바이트'):'없음'));
-              window.__iosAspect=0;
+              window.__iosAspect=0; window.__iosPicked=!!f;
               if(f){ try{ var u=URL.createObjectURL(f), im=new Image(); im.onload=function(){ if(im.naturalWidth&&im.naturalHeight){ window.__iosAspect=im.naturalWidth/im.naturalHeight; log('그림 크기: '+im.naturalWidth+'x'+im.naturalHeight+' (끌어 놓을 때 이 비율을 지킵니다)') } URL.revokeObjectURL(u) }; im.onerror=function(){ URL.revokeObjectURL(u) }; im.src=u }catch(e){} }
             },{once:true});
             this.addEventListener('cancel',function(){ log('파일 선택 취소') },{once:true});
@@ -414,7 +417,18 @@ final class HwpWebController: UIViewController, WKUIDelegate, WKNavigationDelega
       var wasPlacing=false;
       setInterval(function(){
         var sc=document.getElementById('scroll-container'), on=!!(sc&&sc.style&&sc.style.cursor==='crosshair');
-        if(on!==wasPlacing){ wasPlacing=on; log(on?'배치 모드 켜짐: 문서 위를 탭하거나 끌어 위치를 정합니다':'배치 모드 꺼짐'); }
+        if(on!==wasPlacing){ wasPlacing=on; log(on?'배치 모드 켜짐: 문서 위를 탭하거나 끌어 위치를 정합니다':'배치 모드 꺼짐');
+          // the chosen picture goes to the caret: the editor's placing step is answered with a tap at the caret (its own size and place), no tap needed
+          var ca=window.__iosCaretAt;
+          if(on&&window.__iosPicked&&ca&&Date.now()-ca.t<180000&&typeof mouse==='function'){
+            window.__iosPicked=false; window.__iosCaretAt=null;
+            setTimeout(function(){
+              var el=document.elementFromPoint(ca.x,ca.y);
+              if(!el||!el.closest||!el.closest('canvas, #scroll-container')){ log('캐럿이 화면 밖이라 직접 위치를 정합니다'); return; }
+              log('캐럿 위치에 그림 넣기: '+Math.round(ca.x)+','+Math.round(ca.y));
+              mouse('mousedown',el,ca.x,ca.y,1,1); mouse('mouseup',el,ca.x,ca.y,0,1);
+            },150);
+          } }
       },400);
 
       // 1. navigator.clipboard does not exist on a custom-scheme page: it is given one on the system pasteboard
@@ -853,6 +867,18 @@ final class HwpWebController: UIViewController, WKUIDelegate, WKNavigationDelega
         webView.evaluateJavaScript("(async function(){try{if(window.__aeDirty&&await window.__aeDirty()&&window.__aeSave) await window.__aeSave()}catch(e){}})();0", completionHandler: nil)
         DispatchQueue.main.asyncAfter(deadline: .now() + 8) {
             if task != .invalid { UIApplication.shared.endBackgroundTask(task); task = .invalid }
+        }
+    }
+
+    /// is there something in the editor that is not saved: `done(true)` when it is, or when the editor does not tell (the person is asked)
+    func checkDirty(_ done: @escaping (Bool) -> Void) {
+        if gate.lost { done(false); return }          // the page is gone: nothing to save from it
+        var finished = false
+        func finish(_ d: Bool) { if !finished { finished = true; DiagLog.shared.add("저장 안 한 변경: \(d ? "있음" : "없음")"); done(d) } }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 3) { finish(true) }
+        let js = "if(typeof window.__aeDirty!=='function') return null; try{ return (await window.__aeDirty())===true }catch(e){ return null }"
+        webView.callAsyncJavaScript(js, arguments: [:], in: nil, in: .page) { result in
+            if case .success(let v) = result, let d = v as? Bool { finish(d) } else { finish(true) }
         }
     }
 
