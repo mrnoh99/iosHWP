@@ -3,6 +3,16 @@ import UIKit
 import WebKit
 
 /// the HWP editor (office/hwp, a web app) full screen in a WKWebView
+/// whether the editor's page may write its document: closed while the page is lost, being left (rename), or read-only
+final class WriteGate {
+    private let l = NSLock()
+    private var _lost = false, _left = false, _readOnly = false
+    var open: Bool { l.lock(); defer { l.unlock() }; return !(_lost || _left || _readOnly) }
+    var lost: Bool { get { l.lock(); defer { l.unlock() }; return _lost } set { l.lock(); _lost = newValue; l.unlock() } }
+    var left: Bool { get { l.lock(); defer { l.unlock() }; return _left } set { l.lock(); _left = newValue; l.unlock() } }
+    var readOnly: Bool { get { l.lock(); defer { l.unlock() }; return _readOnly } set { l.lock(); _readOnly = newValue; l.unlock() } }
+}
+
 final class HwpWebController: UIViewController, WKUIDelegate, WKNavigationDelegate, WKScriptMessageHandler, WKScriptMessageHandlerWithReply, UIEditMenuInteractionDelegate, OfficeHostDelegate, UIDocumentPickerDelegate {
     private var url: URL
     private let scheme = OfficeScheme()
@@ -19,6 +29,10 @@ final class HwpWebController: UIViewController, WKUIDelegate, WKNavigationDelega
     var onClose: (() -> Void)?
     /// the chip "다른 문서로 만들기" was pressed in this editor
     var onGenerate: (() -> Void)?
+    let gate = WriteGate()
+    private var lostView: UIView?
+    /// read-only view changed (the tab bar shows it)
+    var onReadOnlyChanged: ((Bool) -> Void)?
 
     /// `open`: the document's path as the editor names it ("/Documents/HWPX/문서.hwpx", or "/Documents/_ext/<id>/문서.hwp"
     /// for a file at its original place), nil for a new one. A .hwp is saved as .hwp, a .hwpx as .hwpx.
@@ -300,6 +314,11 @@ final class HwpWebController: UIViewController, WKUIDelegate, WKNavigationDelega
         new MutationObserver(function(){ log('화면 모드 바뀜: '+th()) }).observe(rt,{attributes:true,attributeFilter:['data-theme-effective','data-theme-mode','style','class']});
         if(window.matchMedia){ matchMedia('(prefers-color-scheme: dark)').addEventListener('change',function(){ log('시스템 밝기 바뀜: '+th()) }) }
         addEventListener('pagehide',function(){ log('페이지 닫힘(pagehide)') });
+      }catch(e){}
+      // 읽기 전용: keys, paste, cut, drops and the editor's edit commands do nothing to the document
+      try{
+        var blockEv=function(e){ if(window.__iosReadOnly){ var k=e.key; if(e.type==='keydown'&&(e.metaKey||e.ctrlKey)&&(k==='c'||k==='a'||k==='f')) return; if(e.type==='keydown'&&k&&k.indexOf('Arrow')===0) return; if(e.type==='keydown'&&(k==='PageUp'||k==='PageDown'||k==='Home'||k==='End'||k==='Shift'||k==='Meta'||k==='Control'||k==='Alt')) return; var t=e.target; if(t&&t.closest&&t.closest('input,textarea,[contenteditable=true]')&&!t.closest('[aria-label="문서 편집 입력"]')) return; e.preventDefault(); e.stopImmediatePropagation(); } };
+        ['keydown','beforeinput','paste','cut','drop','compositionstart'].forEach(function(n){ document.addEventListener(n,blockEv,true) });
       }catch(e){}
       var wasPlacing=false;
       setInterval(function(){
@@ -678,6 +697,7 @@ final class HwpWebController: UIViewController, WKUIDelegate, WKNavigationDelega
     /// the editor saves the document in place (its own `__aeSave`; no import flag, so the same file); `done(false)` when it
     /// could not, or did not answer in time
     func saveNow(_ done: @escaping (Bool) -> Void) {
+        if !gate.open { done(false); return }
         var finished = false
         func finish(_ ok: Bool) { if !finished { finished = true; done(ok) } }
         DispatchQueue.main.asyncAfter(deadline: .now() + 10) { finish(false) }
@@ -694,6 +714,7 @@ final class HwpWebController: UIViewController, WKUIDelegate, WKNavigationDelega
     /// the app goes to the background or is switched away: let the editor write pending edits now, and keep the
     /// process alive a few seconds so the (asynchronous) save reaches the file.
     @objc private func leavingApp() {
+        if !gate.open { return }
         var task = UIBackgroundTaskIdentifier.invalid
         task = UIApplication.shared.beginBackgroundTask(withName: "iosHWP.save") {
             UIApplication.shared.endBackgroundTask(task); task = .invalid
@@ -707,16 +728,19 @@ final class HwpWebController: UIViewController, WKUIDelegate, WKNavigationDelega
 
     @objc private func storageChanged() { webView.reload() }
     func hostAiChanged() { aiChanged() }
+    func hostMayWrite() -> Bool { gate.open }
 
     // MARK: renaming the open document (the tab's long press)
 
     /// leaves the editor page: its own pagehide handlers write what it has to the file (best effort) while the file is
     /// still where it was
-    func detach() { webView.load(URLRequest(url: URL(string: "about:blank")!)) }
+    func detach() { gate.left = false; leaving = true; webView.load(URLRequest(url: URL(string: "about:blank")!)) }
+    private var leaving = false
 
     /// opens the (renamed) document in this editor again
     func reopen(path: String) {
         url = HwpWebController.makeURL(open: path)
+        leaving = false; gate.left = false
         webView.load(URLRequest(url: url))
     }
 
@@ -789,9 +813,54 @@ final class HwpWebController: UIViewController, WKUIDelegate, WKNavigationDelega
 
     // MARK: the editor's own home button goes back to the list
 
+    /// the page's process ended (memory, usually): what it held is gone. The files are not touched, nothing is reloaded by
+    /// itself (a blank page that wrote would replace the document); the person reopens it from the file.
     func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
-        DiagLog.shared.add("웹 화면 프로세스가 종료됨(메모리 부족 가능) → 다시 불러옴")
-        webView.reload()
+        DiagLog.shared.add("웹 화면 프로세스가 종료됨(메모리 부족 가능) → 저장을 막고 [다시 열기]를 보입니다")
+        gate.lost = true
+        showLost()
+    }
+
+    private func showLost() {
+        guard lostView == nil else { return }
+        let v = UIView(); v.backgroundColor = .systemBackground; v.translatesAutoresizingMaskIntoConstraints = false
+        let t = UILabel(); t.numberOfLines = 0; t.textAlignment = .center; t.font = .preferredFont(forTextStyle: .title3)
+        t.text = "편집 화면이 멈췄습니다.\n저장된 파일은 그대로입니다. 저장하지 않은 변경은 사라졌을 수 있습니다."
+        var cfg = UIButton.Configuration.filled(); cfg.title = "다시 열기"
+        let b = UIButton(configuration: cfg, primaryAction: UIAction { [weak self] _ in self?.reopenAfterLoss() })
+        let st = UIStackView(arrangedSubviews: [t, b]); st.axis = .vertical; st.spacing = 20; st.alignment = .center; st.translatesAutoresizingMaskIntoConstraints = false
+        v.addSubview(st); view.addSubview(v)
+        NSLayoutConstraint.activate([
+            v.topAnchor.constraint(equalTo: view.topAnchor), v.bottomAnchor.constraint(equalTo: view.bottomAnchor),
+            v.leadingAnchor.constraint(equalTo: view.leadingAnchor), v.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+            st.centerXAnchor.constraint(equalTo: v.centerXAnchor), st.centerYAnchor.constraint(equalTo: v.centerYAnchor),
+            st.leadingAnchor.constraint(greaterThanOrEqualTo: v.leadingAnchor, constant: 40), st.trailingAnchor.constraint(lessThanOrEqualTo: v.trailingAnchor, constant: -40)])
+        lostView = v
+    }
+
+    private func reopenAfterLoss() {
+        DiagLog.shared.add("다시 열기: 파일에서 문서를 새로 불러옴")
+        lostView?.removeFromSuperview(); lostView = nil
+        gate.lost = false
+        webView.load(URLRequest(url: url))
+    }
+
+    // MARK: read-only view
+
+    /// 보기 전용: nothing the person does changes the document (keys, paste, drops, taps in the text) and nothing is written
+    func setReadOnly(_ on: Bool) {
+        gate.readOnly = on
+        let js = "window.__iosReadOnly=\(on)"
+        webView.evaluateJavaScript(js, completionHandler: nil)
+        DiagLog.shared.add(on ? "읽기 전용 켜짐" : "읽기 전용 꺼짐")
+        onReadOnlyChanged?(on)
+    }
+    var isReadOnly: Bool { gate.readOnly }
+
+    /// the page was left (about:blank is up): its own pagehide saves are done, so later bytes from it write nothing
+    func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+        if leaving { gate.left = true }
+        if gate.readOnly { webView.evaluateJavaScript("window.__iosReadOnly=true", completionHandler: nil) }
     }
 
     func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction, decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {

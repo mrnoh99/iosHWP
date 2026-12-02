@@ -38,6 +38,13 @@ struct TabBar: View {
                         .onLongPressGesture(minimumDuration: 0.5) { onRename(tab) }   // long press: rename the file
                         .accessibilityElement(children: .combine).accessibilityAddTraits(.isButton)
                         .accessibilityHint("길게 누르면 파일 이름을 바꿉니다")
+                        Button {
+                            let on = !workspace.readOnly.contains(tab.id)
+                            EditorHub.shared.controller(for: tab.id)?.setReadOnly(on)
+                            if on { workspace.readOnly.insert(tab.id) } else { workspace.readOnly.remove(tab.id) }
+                        } label: { Image(systemName: workspace.readOnly.contains(tab.id) ? "lock.fill" : "lock.open").font(.caption.weight(.bold)) }
+                            .buttonStyle(.plain).foregroundStyle(workspace.readOnly.contains(tab.id) ? Color.orange : .secondary)
+                            .accessibilityLabel(workspace.readOnly.contains(tab.id) ? "읽기 전용 끄기" : "읽기 전용 켜기")
                         Button { onClose(tab) } label: { Image(systemName: "xmark").font(.caption.weight(.bold)) }.buttonStyle(.plain).foregroundStyle(.secondary)
                             .accessibilityLabel("탭 닫기")
                     }

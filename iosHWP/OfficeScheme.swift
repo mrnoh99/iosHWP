@@ -43,6 +43,8 @@ protocol OfficeHostDelegate: AnyObject {
     func hostPrintPdf(_ data: Data, jobName: String, completion: @escaping (Bool, Error?) -> Void)
     func hostOpenURL(_ url: URL)
     func hostAiChanged()
+    /// false while the editor's page is lost, being left, or in read-only view: no write reaches a file then
+    func hostMayWrite() -> Bool
 }
 
 final class OfficeScheme: NSObject, WKURLSchemeHandler {
@@ -170,6 +172,7 @@ final class OfficeScheme: NSObject, WKURLSchemeHandler {
                     try write(body, to: file)
                     return (200, "application/octet-stream", Data())
                 default:
+                    guard host?.hostMayWrite() != false else { return fail("지금은 이 문서를 저장하지 않습니다. 파일은 그대로 두었습니다.") }
                     guard let at = q["at"].flatMap(UInt64.init) else { return fail("append: no size") }
                     let size = (try? FileManager.default.attributesOfItem(atPath: file.path)[.size] as? UInt64) ?? 0
                     guard size == at else { return fail("the file changed") }
@@ -262,7 +265,14 @@ final class OfficeScheme: NSObject, WKURLSchemeHandler {
         return Paths.join(dir == "support" ? Paths.support : Paths.documents, rel)
     }
 
+    private let writeLock = NSRecursiveLock()   // the writes of one editor reach the files one after the other, in the order they came
+
     private func write(_ data: Data, to file: URL) throws {
+        writeLock.lock(); defer { writeLock.unlock() }
+        // a page that was lost, is being left, or is only shown (read-only) must not change a file: late bytes, or a blank page, would replace the document
+        if host?.hostMayWrite() == false {
+            throw NSError(domain: "iosHWP", code: 2, userInfo: [NSLocalizedDescriptionKey: "지금은 이 문서를 저장하지 않습니다(화면을 잃었거나 읽기 전용입니다). 파일은 그대로 두었습니다."])
+        }
         // the original is saved first; if that fails the document is left untouched
         var original: Data?
         if Backup.isDocument(file), FileManager.default.fileExists(atPath: file.path) { original = try coordRead(file) }
