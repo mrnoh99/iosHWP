@@ -135,6 +135,13 @@ final class HwpWebController: UIViewController, WKUIDelegate, WKNavigationDelega
         el.dispatchEvent(ev); return ev;
       }
       function pt(c){ return {clientX:c.x,clientY:c.y,screenX:c.sx,screenY:c.sy}; }
+      // a picture placed by dragging keeps the picture's own proportions: the end of the drag is moved so that the box fits inside what was
+      // dragged (the editor sizes the picture by the box and would stretch it). window.__iosAspect = width / height of the chosen file.
+      function fitDrag(c,t){
+        var r=window.__iosAspect; if(!r||!c||!c.placing||!c.moved) return t;
+        var dx=t.clientX-c.x, dy=t.clientY-c.y, W=Math.min(Math.abs(dx),Math.abs(dy)*r), H=W/r;
+        return {clientX:c.x+(dx<0?-W:W),clientY:c.y+(dy<0?-H:H),screenX:t.screenX,screenY:t.screenY};
+      }
       function inEditor(el){ return !!(el&&el.closest&&el.closest('canvas, #scroll-container')) }
       function interactive(el){
         return !!(el&&el.closest&&el.closest('button, a, select, summary, [role=button], .tb-btn, #menu-bar, #icon-toolbar, #style-bar, #ae-ribbon, .ae-sub-pop, .menu-dropdown, #ae-ai-toggle'));
@@ -187,7 +194,7 @@ final class HwpWebController: UIViewController, WKUIDelegate, WKNavigationDelega
         if(c.held){ if(c.down&&!c.released) fire('mouseup',at(t.clientX,t.clientY),t,0,c.n); return; }   // the menu is up: no click
         if(!c.down){ c.down=true; fire('mousedown',c.el,pt(c),1,c.n); }
         var el=at(t.clientX,t.clientY);
-        fire('mouseup',el,t,0,c.n);
+        fire('mouseup',el,fitDrag(c,t),0,c.n);
         if(!cancelled&&!c.moved){
           fire('click',el,t,0,c.n);
           if(c.n===2&&!c.placing){ fire('dblclick',el,t,0,2); var wx=t.clientX, wy=t.clientY; if(window.__iosSelectWord) setTimeout(function(){ window.__iosSelectWord(wx,wy) },60); }   // a double tap selects the word
@@ -254,7 +261,7 @@ final class HwpWebController: UIViewController, WKUIDelegate, WKNavigationDelega
           if(cur.held) return;
           var th=cur.placing?24:6;   // placing a picture: a small tremor is a tap (the editor takes any move as a drag, and then the picture is only 10 px)
           if(!cur.moved&&(Math.abs(t.clientX-cur.x)>=th||Math.abs(t.clientY-cur.y)>=th)){ cur.moved=true; clearTimeout(cur.timer); press(); }
-          if(cur.moved) fire('mousemove',at(t.clientX,t.clientY),t,1,0);
+          if(cur.moved) fire('mousemove',at(t.clientX,t.clientY),fitDrag(cur,t),1,0);
           return;
         }
         if(dom){
@@ -307,7 +314,11 @@ final class HwpWebController: UIViewController, WKUIDelegate, WKNavigationDelega
         HTMLInputElement.prototype.click=function(){
           if(this.type==='file'){
             log('파일 선택창 열기: accept "'+String(this.accept).slice(0,40)+'", 사용자 동작 '+((navigator.userActivation&&navigator.userActivation.isActive)?'있음':'없음/알 수 없음'));
-            this.addEventListener('change',function(){ var f=this.files&&this.files[0]; log('파일 선택됨: '+(f?(f.name+' '+f.type+' '+f.size+'바이트'):'없음')) },{once:true});
+            this.addEventListener('change',function(){
+              var f=this.files&&this.files[0]; log('파일 선택됨: '+(f?(f.name+' '+f.type+' '+f.size+'바이트'):'없음'));
+              window.__iosAspect=0;
+              if(f){ try{ var u=URL.createObjectURL(f), im=new Image(); im.onload=function(){ if(im.naturalWidth&&im.naturalHeight){ window.__iosAspect=im.naturalWidth/im.naturalHeight; log('그림 크기: '+im.naturalWidth+'x'+im.naturalHeight+' (끌어 놓을 때 이 비율을 지킵니다)') } URL.revokeObjectURL(u) }; im.onerror=function(){ URL.revokeObjectURL(u) }; im.src=u }catch(e){} }
+            },{once:true});
             this.addEventListener('cancel',function(){ log('파일 선택 취소') },{once:true});
             // iOS does not always send change / cancel: the input is watched for a while, and the page coming back is logged
             var inp=this, t0=Date.now(), seen=false, ticks=0;
@@ -679,6 +690,11 @@ final class HwpWebController: UIViewController, WKUIDelegate, WKNavigationDelega
       //    placement never happened (the log showed "배치 모드 켜짐" and nothing after). While the editor shows its crosshair the finger is
       //    a mouse: press at once (and drag to size), release on lift. The system's own touch-to-mouse step is stopped (preventDefault).
       var fp=null;
+      function fitFinger(t){   // see fitDrag (pencil script): the picture keeps its proportions
+        var r=window.__iosAspect; if(!r||!fp||!fp.moved) return {x:t.clientX,y:t.clientY};
+        var dx=t.clientX-fp.x, dy=t.clientY-fp.y, W=Math.min(Math.abs(dx),Math.abs(dy)*r), H=W/r;
+        return {x:fp.x+(dx<0?-W:W),y:fp.y+(dy<0?-H:H)};
+      }
       function placingNow(){ var sc=document.getElementById('scroll-container'); return !!(sc&&sc.style&&sc.style.cursor==='crosshair') }
       document.addEventListener('touchstart',function(e){
         if(fp||e.touches.length!==1) return;
@@ -694,14 +710,14 @@ final class HwpWebController: UIViewController, WKUIDelegate, WKNavigationDelega
         if(!fp) return; var t=null; for(var i=0;i<e.changedTouches.length;i++) if(e.changedTouches[i].identifier===fp.id) t=e.changedTouches[i];
         if(!t) return; e.preventDefault(); e.stopImmediatePropagation();
         if(!fp.moved){ if(Math.abs(t.clientX-fp.x)<24&&Math.abs(t.clientY-fp.y)<24) return; fp.moved=true; }   // a tremor is a tap: the editor takes any move as a drag and sizes the picture by it (10 px at least)
-        mouse('mousemove',document.elementFromPoint(t.clientX,t.clientY)||fp.el,t.clientX,t.clientY,1,0);
+        var q=fitFinger(t); mouse('mousemove',document.elementFromPoint(t.clientX,t.clientY)||fp.el,q.x,q.y,1,0);
       },{capture:true,passive:false});
       ['touchend','touchcancel'].forEach(function(n){
         document.addEventListener(n,function(e){
           if(!fp) return; var t=null; for(var i=0;i<e.changedTouches.length;i++) if(e.changedTouches[i].identifier===fp.id) t=e.changedTouches[i];
           if(!t) return; e.preventDefault(); e.stopImmediatePropagation();
           var el=document.elementFromPoint(t.clientX,t.clientY)||fp.el;
-          mouse('mouseup',el,t.clientX,t.clientY,0,1);
+          var q=fitFinger(t); mouse('mouseup',el,q.x,q.y,0,1);
           log('손가락 뗌(배치 모드): '+Math.round(t.clientX)+','+Math.round(t.clientY)); fp=null;
         },{capture:true,passive:false});
       });
