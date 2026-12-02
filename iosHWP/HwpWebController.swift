@@ -247,7 +247,8 @@ final class HwpWebController: UIViewController, WKUIDelegate, WKNavigationDelega
           var t=find(e.changedTouches,cur.id); if(!t) return;
           e.preventDefault();
           if(cur.held) return;
-          if(!cur.moved&&(Math.abs(t.clientX-cur.x)>=6||Math.abs(t.clientY-cur.y)>=6)){ cur.moved=true; clearTimeout(cur.timer); press(); }
+          var th=cur.placing?24:6;   // placing a picture: a small tremor is a tap (the editor takes any move as a drag, and then the picture is only 10 px)
+          if(!cur.moved&&(Math.abs(t.clientX-cur.x)>=th||Math.abs(t.clientY-cur.y)>=th)){ cur.moved=true; clearTimeout(cur.timer); press(); }
           if(cur.moved) fire('mousemove',at(t.clientX,t.clientY),t,1,0);
           return;
         }
@@ -672,13 +673,14 @@ final class HwpWebController: UIViewController, WKUIDelegate, WKNavigationDelega
         var el=document.elementFromPoint(t.clientX,t.clientY);
         if(!el||!el.closest||!el.closest('canvas, #scroll-container')) return;
         e.preventDefault(); e.stopImmediatePropagation();
-        fp={id:t.identifier,el:el,x:t.clientX,y:t.clientY,down:false};
+        fp={id:t.identifier,el:el,x:t.clientX,y:t.clientY,down:false,moved:false};
         log('손가락 눌림(배치 모드): '+tag(el)+' '+Math.round(t.clientX)+','+Math.round(t.clientY));
         mouse('mousedown',el,t.clientX,t.clientY,1,1); fp.down=true;
       },{capture:true,passive:false});
       document.addEventListener('touchmove',function(e){
         if(!fp) return; var t=null; for(var i=0;i<e.changedTouches.length;i++) if(e.changedTouches[i].identifier===fp.id) t=e.changedTouches[i];
         if(!t) return; e.preventDefault(); e.stopImmediatePropagation();
+        if(!fp.moved){ if(Math.abs(t.clientX-fp.x)<24&&Math.abs(t.clientY-fp.y)<24) return; fp.moved=true; }   // a tremor is a tap: the editor takes any move as a drag and sizes the picture by it (10 px at least)
         mouse('mousemove',document.elementFromPoint(t.clientX,t.clientY)||fp.el,t.clientX,t.clientY,1,0);
       },{capture:true,passive:false});
       ['touchend','touchcancel'].forEach(function(n){
