@@ -27,6 +27,16 @@ enum PictureMask {
 (function(){
   if(window.__iosMaskUI) return; window.__iosMaskUI=1;
   function st(){ return window.__iosStudio }
+  // after a change of a picture the pages are drawn again once more (a quick series of changes can leave an old drawing under the new one)
+  var rfT=null;
+  function redraw(){
+    clearTimeout(rfT);
+    rfT=setTimeout(function(){
+      try{ var s=st(); if(s&&s.bus&&s.bus.emit) s.bus.emit('document-changed') }catch(e){}
+      try{ var s2=st(); if(s2&&s2.input&&s2.input.renderPictureObjectSelection) s2.input.renderPictureObjectSelection() }catch(e){}
+    },250);
+  }
+  var wrapBusy=0;
   function log(m){ try{ window.webkit.messageHandlers.iosHWP.postMessage({action:'log',text:String(m)}) }catch(e){} }
   function selRef(){ try{ var s=st(); if(!s||!s.input||!s.input.cursor) return null; var r=s.input.cursor.getSelectedPictureRef(); return (r&&r.type==='image')?r:null }catch(e){ return null } }
   var css=document.createElement('style');
@@ -72,7 +82,7 @@ enum PictureMask {
     var s=st(), r=h.ref;
     try{
       s.input.executeOperation({kind:'snapshot',operationType:'objectProps',operation:function(){ s.wasm.setPictureProperties(r.sec,r.ppi,r.ci,{treatAsChar:false,textWrap:'TopAndBottom',vertRelTo:'Para',horzRelTo:'Para',vertAlign:'Top',horzAlign:'Left',vertOffset:0,horzOffset:0}); return s.input.getCursorPosition() }});
-      try{ s.input.renderPictureObjectSelection() }catch(e){}
+      try{ s.input.renderPictureObjectSelection() }catch(e){} redraw();
       log('그림을 글자처럼 취급 해제(끌 수 있게)');
     }catch(e){ log('글자처럼 취급 해제 실패: '+(e&&e.message||e)) }
   }
@@ -135,10 +145,12 @@ enum PictureMask {
       var b=document.createElement('button'); b.textContent=w[0]; if(w[1]===cur) b.className='on';
       b.addEventListener('pointerdown',function(e){ e.preventDefault() });
       b.addEventListener('click',function(){
+        if(Date.now()<wrapBusy) return;   // one change at a time
+        wrapBusy=Date.now()+600;
         var patch=w[1]==='char'?{treatAsChar:true}:{treatAsChar:false,textWrap:w[1]};
         try{
           s.input.executeOperation({kind:'snapshot',operationType:'objectProps',operation:function(){ s.wasm.setPictureProperties(r.sec,r.ppi,r.ci,patch); return s.input.getCursorPosition() }});
-          try{ s.input.renderPictureObjectSelection() }catch(e){}
+          try{ s.input.renderPictureObjectSelection() }catch(e){} redraw();
           log('그림 배치: '+w[0]);
         }catch(e){ log('그림 배치 실패: '+(e&&e.message||e)); toast('배치를 바꾸지 못했습니다') }
         closeWrap();
@@ -166,7 +178,7 @@ enum PictureMask {
     window.__iosPlacedAt=0;
     try{
       s.input.executeOperation({kind:'snapshot',operationType:'objectProps',operation:function(){ s.wasm.setPictureProperties(r.sec,r.ppi,r.ci,{textWrap:'Square'}); return s.input.getCursorPosition() }});
-      try{ s.input.renderPictureObjectSelection() }catch(e){}
+      try{ s.input.renderPictureObjectSelection() }catch(e){} redraw();
       log('새 그림 기본 배치: 어울림');
     }catch(e){ log('기본 배치 지정 실패: '+(e&&e.message||e)) }
   }
@@ -277,7 +289,7 @@ enum PictureMask {
                  width:Math.max(100,Math.round((Ew-nL-nR)*sx)), height:Math.max(100,Math.round((Eh-nT-nB)*sy))};
       try{
         s.input.executeOperation({kind:'snapshot',operationType:'objectProps',operation:function(){ s.wasm.setPictureProperties(ref.sec,ref.ppi,ref.ci,patch); return s.input.getCursorPosition() }});
-        try{ s.input.renderPictureObjectSelection() }catch(e){}
+        try{ s.input.renderPictureObjectSelection() }catch(e){} redraw();
         log('마스크 적용: '+JSON.stringify(patch));
         close();
       }catch(e){ log('마스크 적용 실패: '+(e&&e.message||e)); toast('마스크를 적용하지 못했습니다') }
