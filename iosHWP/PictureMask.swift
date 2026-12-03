@@ -123,7 +123,7 @@ enum PictureMask {
   },true);
 
   var chip=null, wrapMenu=null;
-  var WRAPS=[['어울림 (글자가 그림 옆을 감쌈)','Square'],['자리 차지 (그림 위·아래로 글자)','TopAndBottom'],['글 앞으로 (그림이 글자 위)','InFrontOfText'],['글 뒤로 (그림이 글자 뒤)','BehindText'],['글자처럼 취급','char']];
+  var WRAPS=[['어울림 (글자가 그림 옆을 감쌈)','Square'],['빽빽하게 (그림 모양 따라 감쌈)','Tight'],['자리 차지 (줄 단위, 그림 위·아래로 글자)','TopAndBottom'],['글 앞으로 (그림이 글자 위)','InFrontOfText'],['글 뒤로 (그림이 글자 뒤)','BehindText'],['글자처럼 취급','char']];
   function closeWrap(){ if(wrapMenu){ wrapMenu.remove(); wrapMenu=null } }
   function openWrap(){
     closeWrap(); var s=st(), r=selRef(); if(!s||!r) return;
@@ -157,6 +157,18 @@ enum PictureMask {
       chip.appendChild(w); chip.appendChild(m);
       document.body.appendChild(chip);
     } else if(!on&&chip){ chip.remove(); chip=null; closeWrap() }
+  }
+  // 새 그림의 기본 배치: 글자가 그림 옆을 감싸는 "어울림" (줄 단위로 비켜 가려면 ⇆ 배치에서 "자리 차지")
+  function defaultWrap(){
+    var t=window.__iosPlacedAt; if(!t) return;
+    if(Date.now()-t>8000){ window.__iosPlacedAt=0; return }
+    var r=selRef(), s=st(); if(!r||!s||r.cellPath||r.headerFooter) return;
+    window.__iosPlacedAt=0;
+    try{
+      s.input.executeOperation({kind:'snapshot',operationType:'objectProps',operation:function(){ s.wasm.setPictureProperties(r.sec,r.ppi,r.ci,{textWrap:'Square'}); return s.input.getCursorPosition() }});
+      try{ s.input.renderPictureObjectSelection() }catch(e){}
+      log('새 그림 기본 배치: 어울림');
+    }catch(e){ log('기본 배치 지정 실패: '+(e&&e.message||e)) }
   }
   setInterval(function(){ if(document.getElementById('ios-mask')) return; defaultWrap(); showChip(!!selRef()) },400);
 
