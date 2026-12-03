@@ -42,7 +42,9 @@ final class HwpWebController: UIViewController, WKUIDelegate, WKNavigationDelega
         return c.url!
     }
 
+    let openPath: String?
     init(open: String?) {
+        self.openPath = open
         self.url = HwpWebController.makeURL(open: open)
         super.init(nibName: nil, bundle: nil)
         scheme.host = self
@@ -972,6 +974,7 @@ final class HwpWebController: UIViewController, WKUIDelegate, WKNavigationDelega
     @objc private func storageChanged() { webView.reload() }
     func hostAiChanged() { aiChanged() }
     func hostMayWrite() -> Bool { gate.open }
+    func hostOpenDocument() -> String? { openPath }
 
     // MARK: renaming the open document (the tab's long press)
 
