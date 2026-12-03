@@ -503,7 +503,7 @@ final class HwpWebController: UIViewController, WKUIDelegate, WKNavigationDelega
       var wasPlacing=false;
       setInterval(function(){
         var sc=document.getElementById('scroll-container'), on=!!(sc&&sc.style&&sc.style.cursor==='crosshair');
-        if(on!==wasPlacing){ wasPlacing=on; log(on?'배치 모드 켜짐: 문서 위를 탭하거나 끌어 위치를 정합니다':'배치 모드 꺼짐');
+        if(on!==wasPlacing){ if(!on&&window.__iosPicked!==undefined) window.__iosPlacedAt=Date.now(); wasPlacing=on; log(on?'배치 모드 켜짐: 문서 위를 탭하거나 끌어 위치를 정합니다':'배치 모드 꺼짐');
           // the chosen picture goes to the caret: the editor's placing step is answered with a tap at the caret (its own size and place), no tap needed
           var ca=window.__iosCaretAt;
           if(on&&window.__iosPicked&&ca&&Date.now()-ca.t<180000&&typeof mouse==='function'){

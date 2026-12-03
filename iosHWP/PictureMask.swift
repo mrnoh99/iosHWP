@@ -56,7 +56,19 @@ enum PictureMask {
       document.body.appendChild(chip);
     } else if(!on&&chip){ chip.remove(); chip=null }
   }
-  setInterval(function(){ if(document.getElementById('ios-mask')) return; showChip(!!selRef()) },400);
+  // 새 그림의 기본 배치: 글자와 겹치지 않고 그림 위·아래로 글자가 비껴 가는 "자리 차지" (개체 속성에서 언제든 바꿀 수 있음)
+  function defaultWrap(){
+    var t=window.__iosPlacedAt; if(!t) return;
+    if(Date.now()-t>8000){ window.__iosPlacedAt=0; return }
+    var r=selRef(), s=st(); if(!r||!s||r.cellPath||r.headerFooter) return;
+    window.__iosPlacedAt=0;
+    try{
+      s.input.executeOperation({kind:'snapshot',operationType:'objectProps',operation:function(){ s.wasm.setPictureProperties(r.sec,r.ppi,r.ci,{textWrap:'TopAndBottom'}); return s.input.getCursorPosition() }});
+      try{ s.input.renderPictureObjectSelection() }catch(e){}
+      log('새 그림 기본 배치: 자리 차지');
+    }catch(e){ log('기본 배치 지정 실패: '+(e&&e.message||e)) }
+  }
+  setInterval(function(){ if(document.getElementById('ios-mask')) return; defaultWrap(); showChip(!!selRef()) },400);
 
   function openEditor(){
     var s=st(), ref=selRef(); if(!s||!ref) return;
