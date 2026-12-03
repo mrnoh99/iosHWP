@@ -30,7 +30,11 @@ enum PictureMask {
   function log(m){ try{ window.webkit.messageHandlers.iosHWP.postMessage({action:'log',text:String(m)}) }catch(e){} }
   function selRef(){ try{ var s=st(); if(!s||!s.input||!s.input.cursor) return null; var r=s.input.cursor.getSelectedPictureRef(); return (r&&r.type==='image')?r:null }catch(e){ return null } }
   var css=document.createElement('style');
-  css.textContent='#ios-mask-chip{position:fixed;left:50%;bottom:22px;transform:translateX(-50%);z-index:2147483000;padding:12px 22px;border-radius:24px;border:0;background:#0a84ff;color:#fff;font:600 16px -apple-system,sans-serif;box-shadow:0 4px 16px rgba(0,0,0,.35)}'
+  css.textContent='#ios-mask-chip{position:fixed;left:50%;bottom:22px;transform:translateX(-50%);z-index:2147483000;display:flex;gap:10px}'
+   +'#ios-mask-chip button{padding:12px 22px;border-radius:24px;border:0;background:#0a84ff;color:#fff;font:600 16px -apple-system,sans-serif;box-shadow:0 4px 16px rgba(0,0,0,.35)}'
+   +'#ios-wrap{position:fixed;left:50%;bottom:78px;transform:translateX(-50%);z-index:2147483001;background:#2c2c2e;border-radius:14px;padding:6px;display:flex;flex-direction:column;box-shadow:0 6px 24px rgba(0,0,0,.45)}'
+   +'#ios-wrap button{border:0;background:transparent;color:#fff;font:600 16px -apple-system,sans-serif;padding:12px 22px;text-align:left}'
+   +'#ios-wrap button.on{color:#0a84ff}'
    +'#ios-mask{position:fixed;inset:0;z-index:2147483600;background:#1c1c1e;display:flex;flex-direction:column;font-family:-apple-system,sans-serif;color:#fff;touch-action:none;user-select:none;-webkit-user-select:none}'
    +'#ios-mask .bar{display:flex;align-items:center;gap:10px;padding:12px 16px;background:#2c2c2e}'
    +'#ios-mask .bar b{flex:1;text-align:center;font-size:16px}'
@@ -118,26 +122,41 @@ enum PictureMask {
     floatIt(h); toast('글자처럼 취급을 풀었습니다. 그림을 다시 끌어 옮기세요');
   },true);
 
-  var chip=null;
+  var chip=null, wrapMenu=null;
+  var WRAPS=[['어울림 (글자가 그림 옆을 감쌈)','Square'],['자리 차지 (그림 위·아래로 글자)','TopAndBottom'],['글 앞으로 (그림이 글자 위)','InFrontOfText'],['글 뒤로 (그림이 글자 뒤)','BehindText'],['글자처럼 취급','char']];
+  function closeWrap(){ if(wrapMenu){ wrapMenu.remove(); wrapMenu=null } }
+  function openWrap(){
+    closeWrap(); var s=st(), r=selRef(); if(!s||!r) return;
+    if(r.cellPath||r.headerFooter){ toast('표 안이나 머리글·바닥글의 그림은 여기서 배치를 바꿀 수 없습니다. 개체 속성을 쓰세요'); return }
+    var P; try{ P=s.wasm.getPictureProperties(r.sec,r.ppi,r.ci) }catch(e){ return }
+    var cur=P.treatAsChar?'char':P.textWrap;
+    wrapMenu=document.createElement('div'); wrapMenu.id='ios-wrap';
+    WRAPS.forEach(function(w){
+      var b=document.createElement('button'); b.textContent=w[0]; if(w[1]===cur) b.className='on';
+      b.addEventListener('pointerdown',function(e){ e.preventDefault() });
+      b.addEventListener('click',function(){
+        var patch=w[1]==='char'?{treatAsChar:true}:{treatAsChar:false,textWrap:w[1]};
+        try{
+          s.input.executeOperation({kind:'snapshot',operationType:'objectProps',operation:function(){ s.wasm.setPictureProperties(r.sec,r.ppi,r.ci,patch); return s.input.getCursorPosition() }});
+          try{ s.input.renderPictureObjectSelection() }catch(e){}
+          log('그림 배치: '+w[0]);
+        }catch(e){ log('그림 배치 실패: '+(e&&e.message||e)); toast('배치를 바꾸지 못했습니다') }
+        closeWrap();
+      });
+      wrapMenu.appendChild(b);
+    });
+    document.body.appendChild(wrapMenu);
+  }
   function showChip(on){
     if(on&&!chip){
-      chip=document.createElement('button'); chip.id='ios-mask-chip'; chip.textContent='▭ 마스크';
-      chip.addEventListener('pointerdown',function(e){ e.preventDefault() });
-      chip.addEventListener('click',function(e){ e.preventDefault(); openEditor() });
+      chip=document.createElement('div'); chip.id='ios-mask-chip';
+      var w=document.createElement('button'); w.textContent='⇆ 배치'; var m=document.createElement('button'); m.textContent='▭ 마스크';
+      [w,m].forEach(function(b){ b.addEventListener('pointerdown',function(e){ e.preventDefault() }) });
+      w.addEventListener('click',function(e){ e.preventDefault(); if(wrapMenu) closeWrap(); else openWrap() });
+      m.addEventListener('click',function(e){ e.preventDefault(); closeWrap(); openEditor() });
+      chip.appendChild(w); chip.appendChild(m);
       document.body.appendChild(chip);
-    } else if(!on&&chip){ chip.remove(); chip=null }
-  }
-  // 새 그림의 기본 배치: 글자와 겹치지 않고 그림 위·아래로 글자가 비껴 가는 "자리 차지" (개체 속성에서 언제든 바꿀 수 있음)
-  function defaultWrap(){
-    var t=window.__iosPlacedAt; if(!t) return;
-    if(Date.now()-t>8000){ window.__iosPlacedAt=0; return }
-    var r=selRef(), s=st(); if(!r||!s||r.cellPath||r.headerFooter) return;
-    window.__iosPlacedAt=0;
-    try{
-      s.input.executeOperation({kind:'snapshot',operationType:'objectProps',operation:function(){ s.wasm.setPictureProperties(r.sec,r.ppi,r.ci,{textWrap:'TopAndBottom'}); return s.input.getCursorPosition() }});
-      try{ s.input.renderPictureObjectSelection() }catch(e){}
-      log('새 그림 기본 배치: 자리 차지');
-    }catch(e){ log('기본 배치 지정 실패: '+(e&&e.message||e)) }
+    } else if(!on&&chip){ chip.remove(); chip=null; closeWrap() }
   }
   setInterval(function(){ if(document.getElementById('ios-mask')) return; defaultWrap(); showChip(!!selRef()) },400);
 
