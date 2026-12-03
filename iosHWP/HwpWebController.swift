@@ -44,6 +44,7 @@ final class HwpWebController: UIViewController, WKUIDelegate, WKNavigationDelega
 
     let openPath: String?
     private lazy var webBottom: NSLayoutConstraint = webView.bottomAnchor.constraint(equalTo: view.bottomAnchor)
+    var onPathChange: ((String) -> Void)?
     private var keyboardUp = false
     private var offsetWatch: NSKeyValueObservation?
     init(open: String?) {
@@ -1001,6 +1002,7 @@ final class HwpWebController: UIViewController, WKUIDelegate, WKNavigationDelega
 
     func hostMayWrite() -> Bool { gate.open }
     func hostOpenDocument() -> String? { openPath }
+    func hostDocumentMoved(to path: String) { onPathChange?(path) }
 
     // MARK: renaming the open document (the tab's long press)
 
@@ -1269,12 +1271,14 @@ struct HwpScreen: UIViewControllerRepresentable {
     let open: String?
     var onGenerate: (() -> Void)? = nil
     var tabID: UUID? = nil
+    var onPathChange: ((String) -> Void)? = nil
     let onClose: () -> Void
     func makeUIViewController(context: Context) -> HwpWebController {
         let c = HwpWebController(open: open)
         if let tabID { EditorHub.shared.register(tabID, c) }
         c.onClose = onClose
         c.onGenerate = onGenerate
+        c.onPathChange = onPathChange
         return c
     }
     func updateUIViewController(_ vc: HwpWebController, context: Context) {}

@@ -47,6 +47,8 @@ protocol OfficeHostDelegate: AnyObject {
     func hostMayWrite() -> Bool
     /// the document this editor was opened on (its path as the editor knows it), nil for a new one
     func hostOpenDocument() -> String?
+    /// the editor saved under another name (Save As) or renamed its document: the tab follows (path as the app writes it, "/Documents/…")
+    func hostDocumentMoved(to path: String)
 }
 
 final class OfficeScheme: NSObject, WKURLSchemeHandler {
@@ -273,6 +275,13 @@ final class OfficeScheme: NSObject, WKURLSchemeHandler {
     // documents this editor may write over: the one it was opened on, and the ones it made or renamed itself
     private var owned = Set<String>()
     private func key(_ u: URL) -> String { u.standardizedFileURL.resolvingSymlinksInPath().path }
+    /// the path a tab keeps for a document file ("/Documents/<below documents>" or "/Documents/_ext/<id>/<name>")
+    private func tabPath(for file: URL) -> String? {
+        if let id = ExternalFiles.shared.id(for: file) { return "/Documents/" + ExternalFiles.prefix + id + "/" + file.lastPathComponent }
+        let docs = Paths.documents.standardizedFileURL.resolvingSymlinksInPath().path
+        let p = file.standardizedFileURL.resolvingSymlinksInPath().path
+        return p.hasPrefix(docs + "/") ? "/Documents/" + String(p.dropFirst(docs.count + 1)) : nil
+    }
     private func ownDocuments() {
         if owned.isEmpty, let o = host?.hostOpenDocument(), let u = target("documents", o) { owned.insert(key(u)) }
     }
@@ -285,7 +294,13 @@ final class OfficeScheme: NSObject, WKURLSchemeHandler {
            ((try? FileManager.default.attributesOfItem(atPath: file.path)[.size] as? Int) ?? 0) > 0 {
             throw NSError(domain: "iosHWP", code: 3, userInfo: [NSLocalizedDescriptionKey: "같은 이름의 다른 문서가 이미 있어 덮어쓰지 않았습니다. 다른 이름으로 저장하세요."])
         }
-        defer { if Backup.isDocument(file), FileManager.default.fileExists(atPath: file.path) { owned.insert(key(file)) } }
+        let isNewTarget = Backup.isDocument(file) && !owned.contains(key(file))
+        defer {
+            if Backup.isDocument(file), FileManager.default.fileExists(atPath: file.path) {
+                owned.insert(key(file))
+                if isNewTarget, let p = tabPath(for: file) { DispatchQueue.main.async { [weak self] in self?.host?.hostDocumentMoved(to: p) } }
+            }
+        }
         // a page that was lost, is being left, or is only shown (read-only) must not change a file: late bytes, or a blank page, would replace the document
         if host?.hostMayWrite() == false {
             throw NSError(domain: "iosHWP", code: 2, userInfo: [NSLocalizedDescriptionKey: "지금은 이 문서를 저장하지 않습니다(화면을 잃었거나 읽기 전용입니다). 파일은 그대로 두었습니다."])
@@ -348,7 +363,8 @@ final class OfficeScheme: NSObject, WKURLSchemeHandler {
                 guard let to = target(dir, args["to"] as? String ?? "") else { return fail("Path escapes its folder") }
                 if fm.fileExists(atPath: to.path) { return fail("a file with that name already exists") }
                 try fm.moveItem(at: file, to: to)
-                writeLock.lock(); if owned.contains(key(file)) { owned.insert(key(to)) }; writeLock.unlock()
+                writeLock.lock(); let wasOwn = owned.contains(key(file)); if wasOwn { owned.insert(key(to)) }; writeLock.unlock()
+                if wasOwn, let p = tabPath(for: to) { DispatchQueue.main.async { [weak self] in self?.host?.hostDocumentMoved(to: p) } }
                 return json([:])
             case "deleteFile":
                 if ExternalFiles.shared.isExternal(file) { return fail("a document at its original place is deleted in the Files app") }
