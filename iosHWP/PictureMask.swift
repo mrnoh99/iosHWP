@@ -47,6 +47,77 @@ enum PictureMask {
 
   function toast(t){ var d=document.createElement('div'); d.textContent=t; d.style.cssText='position:fixed;left:50%;bottom:80px;transform:translateX(-50%);z-index:2147483647;background:rgba(0,0,0,.85);color:#fff;padding:10px 18px;border-radius:14px;font:15px -apple-system,sans-serif'; document.body.appendChild(d); setTimeout(function(){ d.remove() },2600) }
 
+  // ---- 그림 옮기기: a finger (and a Pencil) drags a selected picture ---------------------------------------------------
+  // The editor moves a picture only for a mouse press inside the selected picture, and not for one that is "treated as a character".
+  // Fingers make no mouse events (they scroll): a drag that starts inside the selected picture is turned into mouse events here.
+  function pic(x,y){
+    try{
+      var s=st(), ref=selRef(); if(!s||!ref) return null;
+      var q=s.input, bb=q.findPictureBbox(ref); if(!bb) return null;
+      var sc=q.container.querySelector('#scroll-content'); if(!sc) return null;
+      var Z=q.viewportManager.getZoom(), C=sc.getBoundingClientRect(), cx=x-C.left, cy=y-C.top;
+      var pg=q.virtualScroll.getPageAtPoint(cx,cy), off=q.virtualScroll.getPageOffset(pg), left=q.virtualScroll.getPageLeftResolved(pg,sc.clientWidth);
+      var R=(cx-left)/Z, L=(cy-off)/Z;
+      if(pg!==bb.pageIndex||R<bb.x||R>bb.x+bb.w||L<bb.y||L>bb.y+bb.h) return null;
+      var props=null; try{ props=s.wasm.getPictureProperties(ref.sec,ref.ppi,ref.ci) }catch(e){}
+      return {ref:ref,props:props};
+    }catch(e){ return null }
+  }
+  function floatIt(h){
+    // an inline picture ("글자처럼 취급") cannot be dragged: it is made a floating one (자리 차지), kept where it is in the text
+    var s=st(), r=h.ref;
+    try{
+      s.input.executeOperation({kind:'snapshot',operationType:'objectProps',operation:function(){ s.wasm.setPictureProperties(r.sec,r.ppi,r.ci,{treatAsChar:false,textWrap:'TopAndBottom',vertRelTo:'Para',horzRelTo:'Para',vertAlign:'Top',horzAlign:'Left',vertOffset:0,horzOffset:0}); return s.input.getCursorPosition() }});
+      try{ s.input.renderPictureObjectSelection() }catch(e){}
+      log('그림을 글자처럼 취급 해제(끌 수 있게)');
+    }catch(e){ log('글자처럼 취급 해제 실패: '+(e&&e.message||e)) }
+  }
+  function mev(type,el,x,y,btn){ el.dispatchEvent(new MouseEvent(type,{bubbles:true,cancelable:true,composed:true,view:window,clientX:x,clientY:y,button:0,buttons:btn,detail:1})) }
+  var fdrag=null, lastSel='';
+  setInterval(function(){   // 진단: what the selected picture is
+    var r=selRef(), k=r?(r.sec+','+r.ppi+','+r.ci):''; if(k===lastSel) return; lastSel=k;
+    if(r){ try{ var p=st().wasm.getPictureProperties(r.sec,r.ppi,r.ci); log('그림 선택: 글자처럼='+p.treatAsChar+' 배치='+p.textWrap+' 기준='+p.horzRelTo+'/'+p.vertRelTo+' 위치='+p.horzOffset+','+p.vertOffset+' 크기='+p.width+'x'+p.height) }catch(e){} }
+  },500);
+  document.addEventListener('touchstart',function(e){
+    if(fdrag||document.getElementById('ios-mask')) return;
+    var t=e.changedTouches[0]; if(!t||t.touchType==='stylus'||e.touches.length!==1) return;
+    var sc=document.getElementById('scroll-container'); if(sc&&sc.style&&sc.style.cursor==='crosshair') return;   // placing: its own path
+    var el=e.target; if(!el||!el.closest||!el.closest('canvas, #scroll-container')) return;
+    var h=pic(t.clientX,t.clientY); if(!h) return;
+    fdrag={id:t.identifier,x:t.clientX,y:t.clientY,h:h,moved:false};
+  },{capture:true,passive:true});
+  document.addEventListener('touchmove',function(e){
+    if(!fdrag) return;
+    var t=null; for(var i=0;i<e.changedTouches.length;i++) if(e.changedTouches[i].identifier===fdrag.id) t=e.changedTouches[i];
+    if(!t) return;
+    if(!fdrag.moved){
+      if(Math.abs(t.clientX-fdrag.x)<10&&Math.abs(t.clientY-fdrag.y)<10) return;
+      fdrag.moved=true;
+      if(fdrag.h.props&&fdrag.h.props.treatAsChar){ floatIt(fdrag.h); toast('글자처럼 취급을 풀었습니다. 그림을 다시 끌어 옮기세요'); fdrag.dead=true; e.preventDefault(); return }
+      fdrag.el=document.elementFromPoint(fdrag.x,fdrag.y)||document.body;
+      mev('mousedown',fdrag.el,fdrag.x,fdrag.y,1);
+      log('손가락으로 그림 옮기기 시작');
+    }
+    e.preventDefault();
+    if(fdrag.dead) return;
+    mev('mousemove',document.elementFromPoint(t.clientX,t.clientY)||document.body,t.clientX,t.clientY,1);
+  },{capture:true,passive:false});
+  function fend(e){
+    if(!fdrag) return;
+    var t=null; for(var i=0;i<e.changedTouches.length;i++) if(e.changedTouches[i].identifier===fdrag.id) t=e.changedTouches[i];
+    if(!t) return;
+    var d=fdrag; fdrag=null;
+    if(d.moved&&!d.dead){ mev('mouseup',document.elementFromPoint(t.clientX,t.clientY)||document.body,t.clientX,t.clientY,0); log('손가락으로 그림 옮기기 끝') }
+  }
+  document.addEventListener('touchend',fend,true); document.addEventListener('touchcancel',fend,true);
+  // a Pencil press on an inline picture: it is made movable first (the editor would ignore the drag)
+  document.addEventListener('mousedown',function(e){
+    if(e.isTrusted||e.button!==0||e.shiftKey||fdrag) return;
+    var h=pic(e.clientX,e.clientY); if(!h||!h.props||!h.props.treatAsChar) return;
+    e.stopImmediatePropagation(); e.preventDefault();
+    floatIt(h); toast('글자처럼 취급을 풀었습니다. 그림을 다시 끌어 옮기세요');
+  },true);
+
   var chip=null;
   function showChip(on){
     if(on&&!chip){

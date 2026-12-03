@@ -75,6 +75,7 @@ final class HwpWebController: UIViewController, WKUIDelegate, WKNavigationDelega
         ucc.addUserScript(WKUserScript(source: HwpWebController.clipboardScript, injectionTime: .atDocumentStart, forMainFrameOnly: false))
         // 그림 마스크 (Keynote 방식 사각형 틀)
         ucc.addUserScript(WKUserScript(source: PictureMask.script, injectionTime: .atDocumentEnd, forMainFrameOnly: false))
+        ucc.addUserScript(WKUserScript(source: TableSheet.script, injectionTime: .atDocumentEnd, forMainFrameOnly: false))
         // Apple Pencil works as a mouse on the page
         ucc.addUserScript(WKUserScript(source: HwpWebController.pencilScript, injectionTime: .atDocumentStart, forMainFrameOnly: false))
         // AI off by default, and a question before document content is sent to an AI service (AIGuard.swift)
