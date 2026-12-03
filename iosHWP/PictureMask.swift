@@ -170,7 +170,8 @@ enum PictureMask {
       log('새 그림 기본 배치: 어울림');
     }catch(e){ log('기본 배치 지정 실패: '+(e&&e.message||e)) }
   }
-  setInterval(function(){ if(document.getElementById('ios-mask')) return; defaultWrap(); showChip(!!selRef()) },400);
+  function dialogOpen(){ return !!document.querySelector('.modal-overlay, .dialog-wrap') }
+  setInterval(function(){ if(document.getElementById('ios-mask')) return; defaultWrap(); showChip(!!selRef()&&!dialogOpen()) },400);
 
   function openEditor(){
     var s=st(), ref=selRef(); if(!s||!ref) return;

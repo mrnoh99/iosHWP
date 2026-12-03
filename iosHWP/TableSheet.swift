@@ -75,8 +75,8 @@ enum TableSheet {
   }
   setInterval(function(){
     if(document.getElementById('ios-mask')){ showChip(false); return }
-    var t=inTable();
-    if(!sheet) showChip(t);
+    var t=inTable(), dlg=!!document.querySelector('.modal-overlay, .dialog-wrap');
+    if(!sheet) showChip(t&&!dlg);
     else if(!t&&!rangeMode){ /* left the table: the sheet goes */ setTimeout(function(){ if(!inTable()) closeSheet() },600) }
   },400);
 
