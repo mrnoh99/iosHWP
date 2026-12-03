@@ -43,6 +43,9 @@ final class HwpWebController: UIViewController, WKUIDelegate, WKNavigationDelega
     }
 
     let openPath: String?
+    private lazy var webBottom: NSLayoutConstraint = webView.bottomAnchor.constraint(equalTo: view.bottomAnchor)
+    private var keyboardUp = false
+    private var offsetWatch: NSKeyValueObservation?
     init(open: String?) {
         self.openPath = open
         self.url = HwpWebController.makeURL(open: open)
@@ -94,8 +97,15 @@ final class HwpWebController: UIViewController, WKUIDelegate, WKNavigationDelega
             webView.topAnchor.constraint(equalTo: view.topAnchor),
             webView.leadingAnchor.constraint(equalTo: view.leadingAnchor),
             webView.trailingAnchor.constraint(equalTo: view.trailingAnchor),
-            webView.bottomAnchor.constraint(equalTo: view.bottomAnchor),
+            webBottom,
         ])
+        // the on-screen keyboard: the page is made shorter instead of being pushed up, so the editor's header stays where it is
+        NotificationCenter.default.addObserver(self, selector: #selector(keyboardChanged(_:)), name: UIResponder.keyboardWillChangeFrameNotification, object: nil)
+        NotificationCenter.default.addObserver(self, selector: #selector(keyboardChanged(_:)), name: UIResponder.keyboardWillHideNotification, object: nil)
+        offsetWatch = webView.scrollView.observe(\.contentOffset, options: [.new]) { [weak self] sv, _ in
+            guard let self, self.keyboardUp, sv.contentOffset != .zero, !sv.isDragging, !sv.isZooming, sv.zoomScale <= 1.001 else { return }
+            sv.contentOffset = .zero   // WebKit scrolls the page itself to the focused field: put back
+        }
         let menu = UIEditMenuInteraction(delegate: self)
         webView.addInteraction(menu)
         editMenu = menu
@@ -973,6 +983,21 @@ final class HwpWebController: UIViewController, WKUIDelegate, WKNavigationDelega
 
     @objc private func storageChanged() { webView.reload() }
     func hostAiChanged() { aiChanged() }
+    @objc private func keyboardChanged(_ n: Notification) {
+        guard isViewLoaded, view.window != nil else { return }
+        var overlap: CGFloat = 0
+        if n.name != UIResponder.keyboardWillHideNotification, let end = (n.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? NSValue)?.cgRectValue {
+            let f = view.convert(end, from: nil)
+            // only a keyboard docked at the bottom shortens the page (a floating one covers a corner and is left)
+            if f.minY < view.bounds.maxY, f.maxY >= view.bounds.maxY - 1, f.width >= view.bounds.width * 0.6 { overlap = view.bounds.maxY - f.minY }
+        }
+        keyboardUp = overlap > 0
+        let dur = (n.userInfo?[UIResponder.keyboardAnimationDurationUserInfoKey] as? Double) ?? 0.25
+        webBottom.constant = -overlap
+        UIView.animate(withDuration: dur) { self.view.layoutIfNeeded() }
+        if overlap == 0 { webView.scrollView.contentOffset = .zero }
+    }
+
     func hostMayWrite() -> Bool { gate.open }
     func hostOpenDocument() -> String? { openPath }
 

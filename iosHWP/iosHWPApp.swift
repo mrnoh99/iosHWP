@@ -5,6 +5,17 @@ import UniformTypeIdentifiers
 struct IosHWPApp: App {
     @StateObject private var library = Library()
     @StateObject private var workspace = Workspace()
+    @State private var ready = false          // the documents folder is settled (files handed over before that wait)
+    @State private var pending: [URL] = []
+    @State private var incomingNotice: String?
+
+    private func openIncoming(_ url: URL) {
+        guard url.isFileURL else { return }
+        let ext = url.pathExtension.lowercased()
+        guard ext == "hwp" || ext == "hwpx" else { incomingNotice = "HWP·HWPX 문서만 열 수 있습니다: \(url.lastPathComponent)"; return }
+        if let p = library.openFile(url) { workspace.open(path: p) }
+        else { incomingNotice = "그 파일에 접근할 수 없습니다: \(url.lastPathComponent). 파일 앱에서 다시 열어 주세요." }
+    }
 
     var body: some Scene {
         WindowGroup {
@@ -15,11 +26,18 @@ struct IosHWPApp: App {
                     // CI measurement only (launch argument "-smokeTabs N"): N new documents open at start
                     let a = CommandLine.arguments
                     if let i = a.firstIndex(of: "-smokeTabs"), i + 1 < a.count, let n = Int(a[i + 1]), n > 0 { for _ in 0..<n { workspace.open(path: nil) } }
+                    // files handed over while the app was starting wait for the documents folder, then open
+                    ready = true
+                    let waiting = pending; pending = []
+                    for u in waiting { openIncoming(u) }
                 } }   // tabs come back once the documents folder is settled
                 .onOpenURL { url in
                     // "Open in iosHWP" from Files, Mail, …: opened where it is (no copy)
-                    if url.isFileURL, let p = library.openFile(url) { workspace.open(path: p) }
+                    if ready { openIncoming(url) } else { pending.append(url) }
                 }
+                .alert("파일을 열 수 없습니다", isPresented: Binding(get: { incomingNotice != nil }, set: { if !$0 { incomingNotice = nil } })) {
+                    Button("확인", role: .cancel) {}
+                } message: { Text(incomingNotice ?? "") }
         }
     }
 }
