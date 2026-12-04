@@ -1,6 +1,6 @@
 # iosHWP — 인수인계 (다음 에이전트용)
 
-작성: 2026-12-01. 이전 작업자(Claude)는 이 저장소에서 손을 뗐습니다. 이 문서가 전부입니다.
+작성: 2026-12-01, **2026-12-04 갱신(§8 — 12/1 이후 추가된 기능·규칙·미확인 목록)**. 이전 작업자(Claude)는 이 저장소에서 손을 뗐습니다. 이 문서가 전부입니다. 이음오피스로 옮길 기능은 `docs/porting-to-ieumoffice.md`.
 
 ## 0. 한눈에
 
@@ -129,3 +129,45 @@ PDF 렌더(`AEPdf`), 홈/탭/설정 웹 화면 전체(대신 네이티브 목록
 - 커밋 작성자는 `noreply@anthropic.com` / `Claude`, 꼬리말 `Co-Authored-By: …` `Claude-Session: …`.
 - GitHub는 `gh api`(REST)만 됨. PR은 사용자가 요청하기 전에는 만들지 말 것.
 - 이 개발 환경에는 Xcode/swiftc가 없어 Swift는 CI로만 컴파일됩니다. 한 번에 고칠 수 있는 오류는 모아서 고치고, CI 한 번이 약 3~5분.
+
+## 8. 2026-12-04 갱신 — 12/1 이후 추가된 것 (최신 상태는 이 절이 우선)
+
+**상태.** main은 CI(macOS 시뮬레이터 컴파일) 통과. 사용자는 iPad 실기기에서 Xcode로 main을 직접 빌드해 시험하고, 설정 › 진단 기록과 화면 캡처를 보낸다. **컴파일(CI)과 동작(실기기)을 구분해 보고할 것.** 이 환경에는 Xcode도 iPad도 없다.
+
+**작업 규칙(사용자 지시).** 답변은 한국어·결과 먼저·확인한 것과 못 한 것 구분 / 개발 브랜치 `claude/gracious-ritchie-y35380` / PR은 요청 전 만들지 않음 / CI 통과 후 main에 병합(요청: "ci 확인하고 main에 병합해라") / 이 저장소(`mrnoh99/iosHWP`)만 수정, `AllEditor`·`ieumoffice`는 읽기 전용 참고 / 커밋 꼬리말 `Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>` + `Claude-Session: …`. **병합 요령**: main과 브랜치 모두 봇이 "CI: generated Xcode project"를 올리므로 push가 거절되면 `git fetch` → `git merge` 후 `iosHWP.xcodeproj/project.pbxproj` 충돌은 `git checkout --theirs`로 풀고 다시 push. 새 Swift 파일을 추가하면 CI가 프로젝트를 다시 만든다.
+
+**12/1 이후 추가·변경(코드 위치)**
+| 영역 | 내용 | 파일 | 확인 |
+|---|---|---|---|
+| 쓰기 안전 | `WriteGate`(lost/left/readOnly), 화면 잃음 시 쓰기 차단+[다시 열기], 보기 전용 잠금(탭별), 저장·닫기 흐름, 변경 있을 때만 묻는 닫기 확인 | `HwpWebController.swift`, `OfficeScheme.swift`, `iosHWPApp.swift`, `HomeView.swift`, `Workspace.swift`, `docs/decisions/0001-write-safety.md` | 닫기 확인은 기기 확인, 나머지 미확인 |
+| 메모리 | 탭당 약 330MB 측정(수동 CI `ios-smoke.yml`), 권고: Canvas2D만 쓰기·숨은 탭 엔진 해제(미구현) | `.github/workflows/ios-smoke.yml`, `docs/decisions/0002-memory-measurement.md` | 측정만 |
+| 그림 삽입 | 카메라·사진 사용 설명 키, 손가락·Pencil 배치, 떨림 24px 문턱, 비율 유지 끌기, 캐럿 위치 삽입, 어두운 문서에서 그림 쪽 배경 보정 | `HwpWebController.swift`, `project.yml` | 캐럿 삽입·글자 가독성 기기 확인 |
+| **그림 마스크(Keynote식)** | 그림 선택 시 `▭ 마스크` → 전체 화면 편집기(틀 안에서 사진 끌기·핀치/막대 확대, 노랑 점으로 틀 조절, 완료/취소/원래대로). 원본은 그대로 두고 자르기값·크기만 바꾼다(다시 열어 고칠 수 있음, 실행 취소 됨) | `PictureMask.swift` (`StudioPatch` + 스크립트) | **사용자: "마스크 좋다"(기기 확인)** |
+| **그림 배치 메뉴** | `⇆ 배치`: 어울림·빽빽하게·자리 차지·글 앞·글 뒤·글자처럼. 새 그림 기본은 **어울림**. 한 번에 하나(0.6초)·마지막에 다시 그리기 | `PictureMask.swift` | 로그로 동작 확인, 빠른 연속 변경 시 겹침은 수정 후 미확인 |
+| 손가락 그림 이동 | 선택된 그림을 손가락으로 끌어 이동. "글자처럼 취급" 그림은 처음 끌 때 풀어 준다 | `PictureMask.swift` | 미확인 |
+| **표 편집 시트** | 표 안에서 `▦ 표`: 줄·칸 추가/삭제, 셀 합치기·나누기, 너비·높이 같게, 셀 속성, 표 지우기(두 번 확인), 손가락 셀 범위 선택 | `TableSheet.swift` | 미확인 |
+| 저장 보호 | 다른 이름 저장이 **이미 있는 다른 문서를 덮어쓰지 않음**(열린 문서·이 편집기가 만든 문서만 쓴다). 저장 이름이 바뀌면 **탭의 경로·제목이 따라감**(`hostDocumentMoved`) | `OfficeScheme.swift`, `HwpWebController.swift`, `iosHWPApp.swift` | 탭 이름 따라가기: 사용자 보고로 수정, 재확인 필요 |
+| 외부 열기 | 시작 중 들어온 파일은 문서 폴더 준비 후 열고, 열 수 없으면 안내창 | `iosHWPApp.swift` | 미확인 |
+| 키보드 | 하단 도킹 키보드가 올라오면 웹 뷰 높이를 줄이고, 키보드 동안 스크롤 오프셋을 0으로 되돌림 | `HwpWebController.swift` | 미확인 |
+| 메뉴 | 다운로드(blob 링크)·내보내기는 공유창으로, 인쇄는 iPad 인쇄창으로 | `HwpWebController.swift` | 미확인 |
+| 안내 | 개체 속성 창이 열려 있으면 `⇆ 배치`·`▭ 마스크`·`▦ 표` 버튼을 숨긴다 | `PictureMask.swift`, `TableSheet.swift` | 수정 후 미확인 |
+
+**편집기 번들·엔진에 관한 확인된 사실(새 기능이 의존)**
+- 스튜디오 번들(`office/hwp/studio/assets/index-*.js`)은 엔진·입력 처리기를 클로저에 숨긴다. `window.rhwpStudio`에는 `notifySaved`·`links`·`forms`·`fonts`·`plugins`만 있다. 그래서 `OfficeScheme.staticFile`이 번들을 내줄 때 `window.rhwpStudio={notifySaved:o=>tI(o),` 앞에 `window.__iosStudio={get wasm(){return M},get input(){return q},get bus(){return U}};`를 끼워 넣는다(`StudioPatch`, 앵커가 없으면 그대로 둔다). **번들을 갱신하면 변수명(M·q·U·tI)이 바뀔 수 있어 앵커를 다시 찾아야 한다.**
+- `window.rhwpStudio.plugins`(`D3` 클래스)는 `execute(id, params, {allowDialog:true})`·`isEnabled(id)`·`listCommands()`를 준다. 표 명령은 `table:insert-row-above|below`, `table:insert-col-left|right`, `table:delete-row|col`, `table:cell-merge|split`, `table:cell-width-equal|height-equal`, `table:cell-props`, `table:delete`.
+- 그림: 선택 ref = `input.cursor.getSelectedPictureRef()`(`sec, ppi, ci, type, cellPath, headerFooter`). 속성 읽기 `wasm.getPictureProperties(sec,ppi,ci)`, 쓰기 `wasm.setPictureProperties(sec,ppi,ci,patch)`(부분 patch 가능). 변경은 `input.executeOperation({kind:"snapshot",operationType:"objectProps",operation:()=>{…; return input.getCursorPosition()}})`로 감싸야 실행 취소가 된다. 원본 바이트: `wasm.getControlImageData(sec,ppi,ci,"[]")`(래퍼 인자 순서 주의: 셀 경로가 마지막), 형식 `getControlImageMime`.
+- 자르기 값 `cropLeft/Top/Right/Bottom`은 `cropExtentWidth/Height`(원본 크기) 기준으로 **잘려 나간 여백**(hwpunit). 보이는 크기는 `width/height`이며, 크기를 바꿀 땐 둘을 함께 줘야 늘어나지 않는다.
+- 배치: `textWrap` = `Square`(어울림)·`Tight`·`TopAndBottom`(자리 차지)·`BehindText`·`InFrontOfText`. `treatAsChar:true`면 끌어서 옮길 수 없다(편집기가 무시). 개체 속성 창의 배치 단추 순서는 자리 차지·어울림·(빽빽)·글 뒤·글 앞이고, "자리 차지"를 고르면 가로 기준이 `TakePlace`가 된다.
+- 조판부호가 어울림 배치에서 줄마다 `[그림]`을 여러 번 그려 보이는 현상은 실제 그림이 여러 개인 것이 아닐 수 있다(로그로는 삽입 1회). 엔진 재현 실패, 원인 미확정.
+- 로컬 엔진 시험: 번들의 `rhwp.js`/`rhwp_bg.wasm`을 Node에서 `initSync`로 불러(`globalThis.measureTextWidth`를 흉내) 문서를 만들고 속성·SVG를 확인할 수 있다(저장소 밖 임시 스크립트).
+
+**함정**
+- Swift 여러 줄 문자열 안의 JS는 백슬래시를 두 겹으로 쓰거나 **원시 문자열(`#"""…"""#`)** 을 쓴다(`PictureMask.swift`·`TableSheet.swift`는 원시 문자열). 올리기 전에 스크립트를 파일로 뽑아 `node --check`로 문법을 확인할 것.
+- 큰 문자열 사이를 파이썬으로 잘라 바꿀 때 함수를 통째로 지우지 않았는지 확인할 것(배치 메뉴를 넣다가 기본 배치 함수가 사라져 한동안 동작하지 않았음).
+- 안 보이거나 안 되면 설정 › 진단 기록의 `마스크`·`그림 선택`·`그림 배치`·`표 명령` 줄을 먼저 본다.
+
+**열린 일**
+1. 위 표의 "미확인"을 실기기에서 확인(특히 손가락 그림 이동, 표 시트, 키보드 고정, 외부 열기, 빠른 배치 변경 뒤 글 겹침, 조판부호 `[그림]` 반복).
+2. 개체 속성 창이 iPad에서 오른쪽이 잘려 `설정` 버튼이 반쯤 보이는 경우가 있었다(Mac 이음오피스 화면 캡처) — 우리 앱에서 재현되면 창 폭 보정.
+3. 메모리: Canvas2D 전용·숨은 탭 엔진 해제(미구현). 입력 안전장치를 이음오피스처럼 입력창 단위로 보강, 시뮬레이터 자동 검증 추가.
+4. 이음오피스 비교·포크 보류 결정은 `docs/porting-to-ieumoffice.md` 끝의 "포크 판단" 참고.
